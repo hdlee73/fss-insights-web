@@ -324,12 +324,16 @@ async function drawKofia(box) {
   const hidden = new Set(store.get("market.kofiaHidden", []));
   const groups = all.map((g) => ({ ...g, sections: g.sections.map((s) => ({ ...s, items: s.items.filter((i) => !hidden.has(i.key)) })).filter((s) => s.items.length) })).filter((g) => g.sections.length);
   if (!groups.length) return box.replaceChildren(h("p", { class: "note card" }, "표시할 항목이 없습니다. ‘항목 선택’에서 고르세요."));
-  box.replaceChildren(...groups.map((g) => h("div", { class: "stats kofia" }, h("div", { class: "g" }, g.title),
+  const sharedAt = all.sharedAt ? new Date(all.sharedAt) : null;
+  const stale = sharedAt && Date.now() - sharedAt.getTime() > 6 * 3600_000;
+  box.replaceChildren(...[...groups.map((g) => h("div", { class: "stats kofia" }, h("div", { class: "g" }, g.title),
     g.sections.map((s) => [
       h("div", { class: "sh" }, h("span", null, s.title + (s.asOf ? ` (${s.asOf})` : "")), h("span", { class: "note" }, s.unit)),
       s.items.map((i) => h("div", { class: "row" }, h("span", null, i.name), h("div", null, h("b", null, i.value),
         h("div", { class: "dl", style: { color: tint(i.change) } }, i.change != null ? (i.change > 0 ? "▲" : i.change < 0 ? "▼" : "") + Math.abs(i.change).toLocaleString("ko-KR", { maximumFractionDigits: 0 }) : i.changeText)))),
-    ]))));
+    ]))), sharedAt ? h("p", { class: "note", style: stale ? { color: "var(--danger)" } : null },
+      "금융투자협회가 서버 접속을 막아, 앱 사용자 기기에서 받은 자료를 보여 줍니다. 수집 시각 " + sharedAt.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) +
+      (stale ? " (오래됨: 앱의 금융시장 화면을 열면 갱신됩니다)" : "")) : null].filter(Boolean));
 }
 
 /** 두 칸(시장동향 / 브리핑) 체크 목록. rows: [{key, label, group}] */
