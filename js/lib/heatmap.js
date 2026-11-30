@@ -50,8 +50,8 @@ export function krRegular(now = Date.now()) {
 export function sessionText(d, now = Date.now()) {
   if (d.status !== "OPEN") return "마감";
   if (krRegular(now)) return "장중";
-  const k = new Date(now + 9 * 3600_000), d = k.getUTCDay(), m = k.getUTCHours() * 60 + k.getUTCMinutes();
-  return d >= 1 && d <= 5 && m > 930 && m < 1200 ? "정규장 마감 · 시간외(NXT) 시세" : "마감";
+  const k = new Date(now + 9 * 3600_000), wd = k.getUTCDay(), m = k.getUTCHours() * 60 + k.getUTCMinutes();
+  return wd >= 1 && wd <= 5 && m > 930 && m < 1200 ? "정규장 마감 · 시간외(NXT) 시세" : "마감";
 }
 const hhmm = (d) => (d.time && /T\d\d:\d\d/.test(d.time) ? d.time.slice(11, 16) : new Date(d.at || Date.now()).toTimeString().slice(0, 5));
 
