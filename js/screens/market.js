@@ -317,7 +317,9 @@ async function drawKofia(box) {
   try {
     all = await loadKofia();
   } catch (e) {
-    return box.replaceChildren(h("p", { class: "note card" }, "자본시장 통계를 불러오지 못했습니다. 새로고침으로 다시 시도해 주세요."));
+    const why = e && e.status === 522 ? "금융투자협회(FreeSIS) 서버가 응답하지 않습니다." : "";
+    return box.replaceChildren(h("div", { class: "note card" }, "자본시장 통계를 불러오지 못했습니다. " + why + " 잠시 뒤 다시 시도해 주세요. ",
+      soft("다시 시도", () => drawKofia(box))));
   }
   const hidden = new Set(store.get("market.kofiaHidden", []));
   const groups = all.map((g) => ({ ...g, sections: g.sections.map((s) => ({ ...s, items: s.items.filter((i) => !hidden.has(i.key)) })).filter((s) => s.items.length) })).filter((g) => g.sections.length);
