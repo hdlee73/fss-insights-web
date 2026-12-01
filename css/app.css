@@ -1582,21 +1582,3 @@ a.lawlink { color: var(--acc-fg, inherit); text-decoration: underline dotted; te
 .hm-bd { display: inline-block; color: #fff; border-radius: 4px; padding: 0 4px; font-weight: 700; line-height: 1.5; border: 1px solid rgba(255,255,255,.55); margin-bottom: 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hm-bd.static { font-size: 11px; margin: 0 6px 0 0; }
 .hm-dot { display: inline-block; width: .45em; height: .45em; border-radius: 50%; margin-right: .2em; border: 1px solid rgba(255,255,255,.6); }
-
-/* AI 시황 요약 카드(오늘의 브리핑 맨 위) */
-.ai-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 14px; }
-.ai-hd { background: var(--side); color: var(--side-fg); padding: 11px 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ai-hd b { color: #fff; font-size: 15px; }
-.ai-tag { background: var(--side-accent); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 99px; font-weight: 700; }
-.ai-t { margin-left: auto; font-size: 12px; opacity: .85; }
-.ai-chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.ai-chip { background: var(--chip); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; }
-.ai-chip small { color: var(--muted); display: block; font-size: 11px; }
-.ai-chip .up, .ai-chip .down { font-weight: 700; }
-.ai-body { margin: 0; padding: 14px 18px 8px 36px; line-height: 1.75; font-size: 14px; }
-.ai-news { padding: 4px 18px 12px; }
-.ai-news h4 { margin: 8px 0 6px; font-size: 13px; color: var(--acc-fg); }
-.ai-news a { display: block; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; color: var(--fg); text-decoration: none; font-size: 13.5px; }
-.ai-news a:hover { background: var(--chip); }
-.ai-news a span { color: var(--muted); font-size: 11.5px; margin-left: 6px; }
-.ai-ft { background: #fafbfd; border-top: 1px solid var(--line); padding: 8px 16px; font-size: 11.5px; color: var(--muted); }
