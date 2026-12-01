@@ -13,6 +13,7 @@ import { releaseRow } from "./releases.js";
 import { articleRow, loadHome } from "./news.js";
 import { isMajor } from "../lib/news.js";
 import { loadRecentActions } from "../lib/recentaction.js";
+import { loadBriefingAi, stampText } from "../lib/briefing-ai.js";
 
 const PRESS = ["FSS", "FSC"];
 const PRESS_COUNT = 5;
@@ -27,6 +28,20 @@ export async function render(root, params, ctx) {
   const hello = h("div", { class: "hm-hello" });
   root.append(hello);
   drawHello(hello, null);
+  // AI 시황 요약(Claude가 하루 두 번 만든 자료). 자료가 없거나 오래됐으면 카드를 아예 그리지 않는다.
+  const aiBox = h("div");
+  root.append(aiBox);
+  loadBriefingAi().then((e) => {
+    if (!e || !ctx.alive()) return;
+    const chips = (e.indices || []).map((x) => h("div", { class: "ai-chip" }, h("small", null, x.name), x.value + " ", h("span", { class: x.dir === "up" ? "up" : x.dir === "down" ? "down" : "" }, (x.dir === "up" ? "▲" : x.dir === "down" ? "▼" : "") + x.change.replace(/^[+−-]/, ""))));
+    aiBox.append(h("section", { class: "ai-card" },
+      h("div", { class: "ai-hd" }, h("b", null, e.title), h("span", { class: "ai-tag" }, "AI 생성"), h("span", { class: "ai-t" }, stampText(e))),
+      chips.length ? h("div", { class: "ai-chips" }, chips) : null,
+      h("ul", { class: "ai-body" }, e.bullets.map((b) => h("li", null, b))),
+      e.issues?.length ? h("div", { class: "ai-news" }, h("h4", null, "오늘의 이슈"),
+        e.issues.map((x) => h("a", { href: x.url, target: "_blank", rel: "noopener noreferrer" }, x.title, x.source ? h("span", null, x.source) : null))) : null,
+      h("div", { class: "ai-ft" }, "※ AI가 공개 기사·시세를 바탕으로 자동 요약한 참고용 정보이며 오류가 있을 수 있습니다. 수치는 시세 자료 값이고, 이슈는 보도 제목만 옮긴 것으로 사실 여부를 확인하지 않았습니다. 투자 판단은 원문을 확인하시기 바랍니다.")));
+  }).catch(() => {});
   cached("weather", 30 * 60 * 1000, loadWeather).then((w) => ctx.alive() && drawHello(hello, w)).catch(() => {});
 
   const card = (title, ic, target, body, cls = "", links = null) => h("section", { class: "card hm-card " + cls },
