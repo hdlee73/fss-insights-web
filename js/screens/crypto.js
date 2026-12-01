@@ -310,7 +310,7 @@ const note = (t) => h("p", { class: "note" }, t);
 
 // ---------- 과거 일별 자료(2020~) ----------
 const EXK = EXCHANGES.map((e) => e[0]);
-const EXCOLOR = { upbit: "#1f6feb", bithumb: "#0f7b62", coinone: "#a36200", korbit: "#6d45b8", gopax: "#8a94a6" };
+const EXCOLOR = { upbit: "#1f5fd6", bithumb: "#f59e0b", coinone: "#14a38b", korbit: "#c2185b", gopax: "#6b7280" };   // 거래소별 색: 파랑·주황·청록·자홍·회색(서로 명확히 구분, 색약 고려)
 /** 2020년 이후 일별 자료(history_long.json)와 최근 집계(history.json)를 날짜별로 합친다. 겹치면 최근 집계가 우선. */
 function buildDaily(data) {
   const m = new Map(), cut = data.snapshot.date || "9999";
