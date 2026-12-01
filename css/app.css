@@ -1582,3 +1582,22 @@ a.lawlink { color: var(--acc-fg, inherit); text-decoration: underline dotted; te
 .hm-bd { display: inline-block; color: #fff; border-radius: 4px; padding: 0 4px; font-weight: 700; line-height: 1.5; border: 1px solid rgba(255,255,255,.55); margin-bottom: 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hm-bd.static { font-size: 11px; margin: 0 6px 0 0; }
 .hm-dot { display: inline-block; width: .45em; height: .45em; border-radius: 50%; margin-right: .2em; border: 1px solid rgba(255,255,255,.6); }
+
+/* AI 시황 요약 카드(오늘의 브리핑 맨 위) */
+.aib { padding: 0; overflow: hidden; margin-bottom: 12px; }
+.aib-h { background: var(--side); color: var(--side-fg); padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.aib-h b { color: #fff; font-size: 14.5px; }
+.aib-tag { background: var(--side-accent); color: #fff; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; }
+.aib-t { margin-left: auto; font-size: 11.5px; opacity: .85; }
+.aib-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0; }
+.aib-chip { background: var(--chip); border-radius: 8px; padding: 5px 9px; font-size: 12.5px; }
+.aib-chip small { display: block; color: var(--muted); font-size: 11px; }
+.aib-chip .up, .aib-chip .down { font-weight: 700; }
+.aib-b { margin: 0; padding: 10px 14px 6px 32px; line-height: 1.7; font-size: 13.5px; }
+.aib-n { padding: 2px 14px 10px; }
+.aib-n h4 { margin: 6px 0; font-size: 12.5px; color: var(--acc-fg); }
+.aib-n a { display: block; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; margin-bottom: 5px; color: var(--fg); text-decoration: none; font-size: 13px; }
+.aib-n a span { color: var(--muted); font-size: 11px; margin-left: 6px; }
+.aib-f { border-top: 1px solid var(--line); padding: 7px 14px; font-size: 11px; color: var(--muted); background: var(--bg); }
+.aib-prev { margin-bottom: 12px; }
+.aib-prev summary { cursor: pointer; font-size: 12.5px; color: var(--muted); margin: 0 2px 8px; }

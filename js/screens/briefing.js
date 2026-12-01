@@ -28,6 +28,7 @@ export async function render(root, params, ctx) {
   root.append(hello);
   drawHello(hello, null);
   cached("weather", 30 * 60 * 1000, loadWeather).then((w) => ctx.alive() && drawHello(hello, w)).catch(() => {});
+  drawAiBrief(root, ctx);
 
   const card = (title, ic, target, body, cls = "", links = null) => h("section", { class: "card hm-card " + cls },
     h("div", { class: "hm-ch" }, icon(ic), h("h3", null, title),
@@ -334,4 +335,36 @@ function greeting(now, w) {
   x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
   x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
   return pool[((x ^ (x >>> 16)) >>> 0) % pool.length];
+}
+
+// ── AI 시황 요약(하루 두 번: 07시 아침판·13시 장중판). GitHub Actions briefing-data가 만든 briefing.json을 읽는다. 자료가 없으면 카드를 숨긴다.
+const AI_BRIEF_URL = "https://raw.githubusercontent.com/hdlee73/FSS_insights/briefing-data/briefing.json";
+function drawAiBrief(root, ctx) {
+  const box = h("div", null);
+  root.append(box);
+  cached("aibrief", 5 * 60 * 1000, async () => {
+    const res = await fetch(AI_BRIEF_URL, { cache: "no-cache" });
+    if (!res.ok) throw new Error("briefing " + res.status);
+    return res.json();
+  }).then((d) => {
+    if (!ctx.alive() || !d) return;
+    const list = [d.morning, d.noon].filter((x) => x && x.bullets && x.bullets.length);
+    if (!list.length) return;
+    list.sort((a, b) => String(b.generatedAt).localeCompare(String(a.generatedAt)));
+    const first = list[0];
+    const card = (e) => h("section", { class: "card aib" },
+      h("div", { class: "aib-h" }, h("b", null, "🗞 " + (e.title || "AI 시황 요약")), h("span", { class: "aib-tag" }, "AI 생성"),
+        h("span", { class: "aib-t" }, `${e.generatedKst || ""} KST 생성${e.basis ? " · " + e.basis : ""}`)),
+      e.indices.length ? h("div", { class: "aib-chips" }, e.indices.map((x) => h("div", { class: "aib-chip" }, h("small", null, x.name), x.value + " ",
+        x.change ? h("span", { class: x.dir === "up" ? "up" : x.dir === "down" ? "down" : "" }, (x.dir === "up" ? "▲" : x.dir === "down" ? "▼" : "") + x.change.replace(/^[+-]/, "")) : null))) : null,
+      h("ul", { class: "aib-b" }, e.bullets.map((t) => h("li", null, t))),
+      e.issues.length ? h("div", { class: "aib-n" }, h("h4", null, "오늘의 이슈"), e.issues.map((n) => h("a", { href: n.url, target: "_blank", rel: "noopener noreferrer" }, n.title, n.source ? h("span", null, n.source) : null))) : null,
+      h("div", { class: "aib-f" }, "AI가 공개 기사·시세를 바탕으로 자동 요약한 참고용 정보이며 오류가 있을 수 있습니다. 투자 판단은 원문 확인 후 하시기 바랍니다."));
+    const nodes = [card(first)];
+    if (list[1]) {
+      const prev = card(list[1]);
+      nodes.push(h("details", { class: "aib-prev" }, h("summary", null, "이전 요약 보기 (" + (list[1].title || "") + ")"), prev));
+    }
+    box.replaceChildren(...nodes);
+  }).catch(() => {}); // 자료가 아직 없거나 오프라인이면 조용히 숨긴다.
 }
