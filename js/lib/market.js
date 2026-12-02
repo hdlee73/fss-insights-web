@@ -112,6 +112,12 @@ export const savePollSec = (v) => store.set("market.pollSec", POLL_CHOICES.inclu
 const QUOTE_TTL = 3_000;
 /** 시세 기준 시각이 이 시간보다 오래되면 ‘지연’으로 표시한다(장중·24시간 지표에서만 쓴다). */
 export const STALE_MS = 20 * 60_000;
+/** 지연 표시 기준: CME 선물과 야후 지수(니케이·항셍·상하이 등 15분 지연)는 3분만 넘어도 표시하고, 그 밖에는 STALE_MS. */
+export function staleLimit(sym, source) {
+  if (/=F$/.test(sym)) return 3 * 60_000;
+  if (source === "Yahoo Finance" && /^\^|\.SS$/.test(sym)) return 3 * 60_000;
+  return STALE_MS;
+}
 
 /** 현재가와 전일 종가. at=시세 기준 시각(ms), source=출처. */
 export function quote(raw) {

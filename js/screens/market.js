@@ -7,7 +7,7 @@ import { canPoll, dialog, errorText, forget, onResume, h, icon, iconButton, stor
 import {
   INDEX_CHOICES, KOREA_INDEXES, DEFAULT_WATCH, MACRO_CATALOG, STAT_CATALOG, changeOf, deltaText, history, indexSelection, intraday, investors,
   loadKofia, loadStats, macroBriefingSelection, macroSelection, saveMacroBriefing, saveMacroSelection, periodLabel, POLL_CHOICES, pollSec, savePollSec, priceText, quote, quoteTimeText, saveIndexSelection, saveStatSelection, search, sparkline, yearChart, statDelta, statSelection, statText, tint,
-  UP, DOWN, STALE_MS,
+  UP, DOWN, staleLimit,
 } from "../lib/market.js";
 
 /** 1년 전(첫 종가) 대비 현재가 방향 색. 현재가가 없으면 마지막 종가로 비교한다. */
@@ -78,8 +78,8 @@ export function indexTile(it, { wide = false, intradayMode = true, showInvestors
         chart.replaceChildren(sparkline(d.points, { height: 30, color, baseline: d.previous, prev: d.prevPoints, open: d.open, bars: d.live ? d.bars : 0 }));
         live = !!d.live;
         const age = Date.now() - (q.at || 0);
-        // CME 선물(=F)은 거래소가 무료 시세를 약 10분 늦춰 내보내므로(Yahoo·NAVER 모두 10분 지연) 3분만 넘어도 지연 분을 표시한다.
-        const stale = d.live && q.at && age > (/=F$/.test(it.symbol) ? 3 * 60_000 : STALE_MS);
+        // CME 선물(=F)·야후 지수(니케이·항셍·상하이 등 약 15분 지연)는 3분만 넘어도 지연 분을 표시한다.
+        const stale = d.live && q.at && age > staleLimit(it.symbol, q.source);
         nm.replaceChildren(it.name, d.status ? h("span", { class: "stag" + (d.status === "장중" ? " live" : "") }, d.status) : "",
           stale ? h("span", { class: "stag" }, "지연 " + Math.round(age / 60000) + "분") : "");
         el.title = `${q.source || ""} · 시세 기준 ${q.at ? new Date(q.at).toLocaleString("ko-KR", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—"}`;
