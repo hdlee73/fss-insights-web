@@ -829,8 +829,18 @@ const knum = (v) => (typeof v === "number" ? v : Number.isFinite(Number(String(v
 // FreeSIS가 해외 IP(Cloudflare Worker 포함)를 막으므로, 한국 망의 앱이 받아 서버(/kofia/stats)에 올린 자료를 먼저 쓴다.
 // 서버 자료가 3시간 안이면 그것을 쓰고, 오래됐거나 없으면 서버를 거쳐 직접 받아 보고, 그것도 안 되면 오래된 서버 자료라도 보여 준다.
 const KOFIA_FRESH_MS = 3 * 3600_000;
+// 화면 순서: 자금동향 → 펀드 (서버 자료·직접 수집 모두 같은 순서로 맞춘다. 숨김 설정은 항목 key 기준이라 영향 없음)
+const KOFIA_ORDER = ["자금동향", "펀드"];
+const kofiaRank = (t) => { const i = KOFIA_ORDER.indexOf(t); return i < 0 ? KOFIA_ORDER.length : i; };
+function orderKofia(groups) {
+  const sorted = [...groups].sort((a, b) => kofiaRank(a.title) - kofiaRank(b.title));
+  return Object.assign(sorted, { sharedAt: groups.sharedAt });
+}
 export function loadKofia() {
-  return cached("kofia", 600_000, async () => {
+  return cached("kofia", 600_000, async () => orderKofia(await loadKofiaRaw()));
+}
+function loadKofiaRaw() {
+  return (async () => {
     const shared = await api("/kofia/stats").catch(() => null);
     const sharedGroups = shared && Array.isArray(shared.groups) && shared.groups.length ? Object.assign(shared.groups, { sharedAt: shared.generatedAt }) : null;
     const age = sharedGroups ? Date.now() - Date.parse(shared.generatedAt) : Infinity;
@@ -841,7 +851,7 @@ export function loadKofia() {
       if (sharedGroups) return sharedGroups;
       throw e;
     }
-  });
+  })();
 }
 async function loadKofiaLive() {
   {
