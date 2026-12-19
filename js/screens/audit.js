@@ -36,16 +36,19 @@ export async function render(root, params, ctx) {
   const input = h("input", { type: "search", value: q, placeholder: "회사명·지적내용·계정·위반유형", enterkeyhint: "search" });
   const go = (p) => ctx.go({ q: input.value.trim() || null, m: m === "전체" ? null : m, f: f === "전체" ? null : f, ...p }, { replace: true });
   const listBox = h("div");
-  const draw = () => {
+  let shown = 40; // 한꺼번에 전부 그리지 않고 40건씩 보여 준다
+  const draw = (keep = false) => {
+    if (!keep) shown = 40;
     const ts = terms(input.value);
     const list = items.filter((a) => match(a, m, f, ts));
     listBox.replaceChildren(
       h("div", { class: "note", style: { margin: "4px 0 8px" } }, `${list.length}건`),
-      h("section", { class: "card" }, list.length ? h("div", { class: "list" }, list.map((a) => row(a, () => ctx.go({ id: keyOf(a) })))) : h("p", { class: "note" }, "조건에 맞는 조치가 없습니다."))
+      h("section", { class: "card" }, list.length ? h("div", { class: "list" }, list.slice(0, shown).map((a) => row(a, () => ctx.go({ id: keyOf(a) })))) : h("p", { class: "note" }, "조건에 맞는 조치가 없습니다.")),
+      list.length > shown ? h("button", { class: "btn ghost sm", type: "button", style: { margin: "8px 0" }, onclick: () => ((shown += 40), draw(true)) }, `더 보기 (${Math.min(shown, list.length)}/${list.length})`) : null
     );
   };
   let timer;
-  input.addEventListener("input", () => (clearTimeout(timer), (timer = setTimeout(draw, 150))));
+  input.addEventListener("input", () => (clearTimeout(timer), (timer = setTimeout(() => draw(), 150))));
   root.append(
     h("form", { class: "search", onsubmit: (e) => (e.preventDefault(), go({})) }, icon("search"), input, h("button", { class: "btn sm", type: "submit" }, "검색")),
     h("div", { class: "chip-row", style: { marginBottom: "6px" } }, MARKETS.map((x) => h("button", { type: "button", class: "pill" + (x === m ? " on" : ""), onclick: () => go({ m: x === "전체" ? null : x }) }, x))),

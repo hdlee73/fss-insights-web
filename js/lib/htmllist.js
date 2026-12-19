@@ -47,6 +47,11 @@ export function abbreviateMonths(html) {
 }
 
 export function decodeEntities(text) {
+  // 원문이 &amp;gt; 처럼 두 번 인코딩된 제목은 한 번 더 풀어 &gt; 같은 찌꺼기가 남지 않게 한다.
+  const once = decodeOnce(text);
+  return /&(?:gt|lt|quot|apos|#\d+|#x[0-9a-fA-F]+);/.test(once) ? decodeOnce(once) : once;
+}
+function decodeOnce(text) {
   let out = text.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#39;/g, "'");
   out = out.replace(/&#(x[0-9a-fA-F]+|\d+);/g, (m, code) => {
     const v = code[0].toLowerCase() === "x" ? parseInt(code.slice(1), 16) : parseInt(code, 10);
@@ -116,14 +121,14 @@ function contextTitle(clean, from, hit) {
 }
 
 function rowDate(clean, hit) {
-  const windowStart = Math.max(0, hit.start - 1500);
+  const windowStart = Math.max(0, hit.start - 3000);
   const opens = [...all(rowOpen, clean.slice(windowStart, hit.start))];
   if (!opens.length) return null;
   const open = opens[opens.length - 1];
   const closeRe = new RegExp(rowClose.source, "gi");
   closeRe.lastIndex = hit.end;
   const close = closeRe.exec(clean);
-  if (!close || close.index - hit.end > 1500) return null;
+  if (!close || close.index - hit.end > 3000) return null;
   const row = clean.slice(windowStart + open.index, hit.start) + " " + clean.slice(hit.end, close.index);
   return findDates(row)[0]?.date || null;
 }
@@ -131,7 +136,7 @@ function rowDate(clean, hit) {
 function dateFor(clean, hit, prevEnd, nextStart) {
   const r = rowDate(clean, hit);
   if (r) return r;
-  const afterText = clean.slice(hit.end, Math.min(nextStart, hit.end + 600));
+  const afterText = clean.slice(hit.end, Math.min(nextStart, hit.end + 1500));
   const beforeText = clean.slice(Math.max(prevEnd, hit.start - 300), hit.start);
   const after = findDates(afterText)[0];
   const bl = findDates(beforeText);

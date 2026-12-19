@@ -22,7 +22,13 @@ const RESEARCH_COUNT = 10;
 export async function render(root, params, ctx) {
   const now0 = seoulNow();
   const pad = (n) => String(n).padStart(2, "0");
-  const stamp = () => { const d = new Date(); return `${now0.y}년 ${now0.m}월 ${now0.d}일 ${KO_DAY[now0.wd]} · ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} 갱신`; };
+  const stamp = () => {
+    const d = new Date();
+    // 좁은 화면에서는 날짜를 줄이고 초를 빼서 갱신 시각이 잘리지 않게 한다.
+    if (matchMedia("(max-width: 560px)").matches) return `${now0.m}월 ${now0.d}일(${KO_DAY[now0.wd].slice(0, 1)}) · ${pad(d.getHours())}:${pad(d.getMinutes())} 갱신`;
+    // 넓은 화면은 오른쪽 위 '마지막 통신 확인'에 시각이 있으므로 여기서는 날짜만 보여 중복을 피한다.
+    return `${now0.y}년 ${now0.m}월 ${now0.d}일 ${KO_DAY[now0.wd]}`;
+  };
   setHeader("오늘의 브리핑", stamp()); // 새로고침은 헤더 우측 공통 버튼
   const hello = h("div", { class: "hm-hello" });
   root.append(hello);
@@ -228,7 +234,7 @@ function seoulNow() {
 const dotYmd = (v) => (v && /^\d{8}$/.test(v) ? `${v.slice(0, 4)}.${v.slice(4, 6)}.${v.slice(6)}` : v || "-");
 function drawHello(el, w) {
   const now = seoulNow();
-  el.replaceChildren(w ? h("span", { class: "hm-w" }, `${w.emoji} ${w.temp}° ${w.summary} · ${w.min}°/${w.max}°`) : null, h("span", { class: "hm-greet" }, greeting(now, w)));
+  el.replaceChildren(w ? h("span", { class: "hm-w" }, `서울 ${w.emoji} ${w.temp}° ${w.summary} · ${w.min}°/${w.max}°`) : null, h("span", { class: "hm-greet" }, greeting(now, w)));
 }
 
 function drawHero(hero, w) {

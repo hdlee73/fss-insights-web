@@ -25,6 +25,7 @@ export async function render(root, params, ctx) {
   if (!companies.length) {
     root.replaceChildren(h("div", { class: "grid2" },
       h("div", { class: "stack" },
+        h("div", { class: "infobox" }, "회사별 등급·민원 비교표는 아직 수집하지 못해 준비 중입니다. 우선 금융감독원이 발표한 연도별 실태평가 결과 원문(공식 발표)으로 연결합니다. 2026년도 결과는 목록 페이지에서 확인하세요."),
         evalCard),
       h("div", { class: "stack" }, srcCard)));
     return;

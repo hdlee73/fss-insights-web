@@ -98,6 +98,7 @@ export const AGENCIES = [
         title: strip(r.title),
         url: `https://www.kif.re.kr/kif4/publication/pub_detail?mid=${r.mid}&nid=${r.nid}&sid=${r.sid}&vid=${r.vid}&cno=${r.cno}`,
         date: /^\d{4}-\d{2}$/.test(r.vname || "") ? `${r.vname}-01` : null,
+        monthOnly: true, // 월 단위로만 공표(날짜는 1일로 맞춰 둔 값)
         author: strip(r.authors || r.author) || null,
       }));
     },
@@ -121,7 +122,7 @@ export const AGENCIES = [
       if (!res.ok) throw new Error("IMF 목록 " + res.status);
       const all = (await res.json()).items;
       const items = q.trim() ? all.filter((x) => matches(x.title, q)) : all;
-      return items.slice((p - 1) * s, p * s).map((x) => ({ title: x.title, url: x.url, date: x.date, author: x.author || null }));
+      return items.slice((p - 1) * s, p * s).map((x) => ({ title: x.title, url: x.url, date: x.date, author: x.author || null, monthOnly: true })); // Crossref 월 단위 날짜
     },
     pageSize: 20,
     deepSearch: false,
@@ -272,7 +273,7 @@ async function fetchPage(agency, source, url, page = 1, query = "") {
   }
 }
 
-const toItem = (agency, x) => ({ agency: agency.id, label: agency.short, title: x.title, link: x.url, date: x.date || null, author: x.author || null });
+const toItem = (agency, x) => ({ agency: agency.id, label: agency.short, title: x.title, link: x.url, date: x.date || null, author: x.author || null, monthOnly: !!x.monthOnly });
 
 /** 가장 최근 count건. 첫 쪽을 읽으면 onPartial로 먼저 알리고, 모자라면 다음 쪽(최대 4쪽)을 함께 읽는다. */
 export async function latest(agency, count = 20, onPartial = () => {}) {

@@ -1,7 +1,7 @@
 // 기준서/질의회신/지적사례 검색: 앱 SearchScreen.kt와 같은 탭·검색 규칙. 주소: ?tab=0..3&q=검색어&g=기준서묶음
 import { setHeader } from "../app.js";
 import { errorText, h, icon, loading, message, tabs } from "../core.js";
-import { loadData, matchAll, standardSource, terms } from "../lib/accdata.js";
+import { dedupeBoard, loadData, matchAll, standardSource, terms } from "../lib/accdata.js";
 
 const KINDS = ["통합", "기준서", "질의회신", "해석", "감리지적사례"];
 const KEYS = [null, null, "qna", "interp", "audit-case"];
@@ -26,7 +26,8 @@ export async function render(root, params, ctx) {
   root.append(box);
   let data;
   try {
-    data = tab === 0 ? { std: await loadData("standards"), brd: await loadData("board_index") } : await loadData(tab === 1 ? "standards" : "board_index");
+    const dd = (d) => (d?.items?.[0]?.kind ? { ...d, items: dedupeBoard(d.items) } : d); // 게시판 색인만 중복 정리(기준서 목록은 그대로)
+    data = tab === 0 ? { std: await loadData("standards"), brd: dd(await loadData("board_index")) } : dd(await loadData(tab === 1 ? "standards" : "board_index"));
   } catch (e) {
     if (ctx.alive()) box.replaceChildren(message("자료를 불러오지 못했습니다. " + errorText(e), { error: true, action: "다시 시도", onAction: () => location.reload() }));
     return;

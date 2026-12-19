@@ -173,7 +173,7 @@ export function quoteTimeText(q) {
   if (!q?.at) return "";
   const d = new Date(q.at);
   const hm = d.toLocaleTimeString("ko-KR", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  return d.toDateString() === new Date().toDateString() ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+  return `${d.getMonth() + 1}/${d.getDate()} ${hm}`; // 날짜+시각을 항상 함께 보여 지수·환율·가상자산 표기를 맞춘다
 }
 
 export const changeOf = (q) => (q?.previous > 0 ? q.price - q.previous : null);
@@ -804,14 +804,33 @@ export function periodLabel(p) {
   if (/^\d{4}Q[1-4]$/.test(p)) return `${p.slice(0, 4)} ${p.slice(-1)}분기`;
   return p || "";
 }
+// 원천 단위 그대로인 큰 숫자(예: 423,964,600 천달러)를 '약 4,240억 달러'처럼 읽기 쉽게 바꾼다. 환산할 수 없거나 작은 값이면 null.
+const UNIT_SCALE = { 천달러: [1e3, "달러"], 백만달러: [1e6, "달러"], 억달러: [1e8, "달러"], 천원: [1e3, "원"], 백만원: [1e6, "원"], 십억원: [1e9, "원"], 억원: [1e8, "원"], 조원: [1e12, "원"] };
+export function approxMoney(value, unit) {
+  const sc = UNIT_SCALE[String(unit || "").replace(/\s/g, "")];
+  const n = Number(value);
+  if (!sc || !Number.isFinite(n)) return null;
+  const abs = Math.abs(n * sc[0]);
+  if (abs < 1e8) return null;
+  const sign = n < 0 ? "-" : "";
+  const unitName = sc[1] === "달러" ? " 달러" : "원";
+  if (abs >= 1e12) {
+    const jo = abs / 1e12;
+    return `약 ${sign}${jo.toLocaleString("ko-KR", { maximumFractionDigits: jo >= 100 ? 0 : 1 })}조${unitName}`;
+  }
+  const eok = abs / 1e8;
+  return `약 ${sign}${eok.toLocaleString("ko-KR", { maximumFractionDigits: 0 })}억${unitName}`;
+}
 export function statText(it, v) {
   const rate = it.unit === "%";
   const d = Number.isInteger(it.digits) ? it.digits : rate ? 2 : it.unit === "조원" ? 1 : Math.abs(v) >= 1000 ? 0 : 1;
-  return grp(v, d) + (rate ? "%" : it.unit ? " " + it.unit : "");
+  const approx = rate ? null : approxMoney(v, it.unit);
+  return grp(v, d) + (rate ? "%" : it.unit ? " " + it.unit : "") + (approx && it.unit !== "조원" ? ` (${approx})` : "");
 }
 export function statDelta(it) {
   if (it.previous == null) return null;
   const ch = it.value - it.previous;
+  if (ch === 0) return "직전 값과 같음";
   const rate = it.unit === "%";
   const d = Number.isInteger(it.digits) ? it.digits : rate ? 2 : it.unit === "조원" ? 2 : Math.abs(it.value) >= 1000 ? 0 : 1;
   const pc = !rate && it.previous ? ` (${sgn(((it.value - it.previous) / Math.abs(it.previous)) * 100, 2, "%")})` : "";
@@ -841,6 +860,7 @@ const knum = (v) => (typeof v === "number" ? v : Number.isFinite(Number(String(v
 // FreeSIS가 해외 IP(Cloudflare Worker 포함)를 막으므로, 한국 망의 앱이 받아 서버(/kofia/stats)에 올린 자료를 먼저 쓴다.
 // 서버 자료가 3시간 안이면 그것을 쓰고, 오래됐거나 없으면 서버를 거쳐 직접 받아 보고, 그것도 안 되면 오래된 서버 자료라도 보여 준다.
 const KOFIA_FRESH_MS = 3 * 3600_000;
+const KOFIA_LIVE_TIMEOUT_MS = 8000;
 // 화면 순서: 자금동향 → 펀드 (서버 자료·직접 수집 모두 같은 순서로 맞춘다. 숨김 설정은 항목 key 기준이라 영향 없음)
 const KOFIA_ORDER = ["자금동향", "펀드"];
 const kofiaRank = (t) => { const i = KOFIA_ORDER.indexOf(t); return i < 0 ? KOFIA_ORDER.length : i; };
@@ -851,18 +871,25 @@ function orderKofia(groups) {
 export function loadKofia() {
   return cached("kofia", 600_000, async () => orderKofia(await loadKofiaRaw()));
 }
+// 서버에 받아 둔 자료가 있으면 나이와 상관없이 바로 보여 주고, 3시간이 넘었으면 직접 수집을 뒤에서 시도한다(성공하면 화면이 갱신된다).
+let kofiaBg = null;
+/** 뒤에서 도는 갱신 약속. 없으면 null, 실패하면 null로 풀린다. */
+export const kofiaUpdate = () => kofiaBg;
+function withTimeout(p, ms) {
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("금융투자협회 응답 지연"), { status: 504 })), ms))]);
+}
 function loadKofiaRaw() {
   return (async () => {
     const shared = await api("/kofia/stats").catch(() => null);
     const sharedGroups = shared && Array.isArray(shared.groups) && shared.groups.length ? Object.assign(shared.groups, { sharedAt: shared.generatedAt }) : null;
     const age = sharedGroups ? Date.now() - Date.parse(shared.generatedAt) : Infinity;
     if (sharedGroups && age < KOFIA_FRESH_MS) return sharedGroups;
-    try {
-      return await loadKofiaLive();
-    } catch (e) {
-      if (sharedGroups) return sharedGroups;
-      throw e;
+    const live = withTimeout(loadKofiaLive(), KOFIA_LIVE_TIMEOUT_MS);
+    if (sharedGroups) {
+      kofiaBg = live.then((g) => orderKofia(g), () => null);
+      return sharedGroups;
     }
+    return live;
   })();
 }
 async function loadKofiaLive() {

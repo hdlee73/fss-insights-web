@@ -108,8 +108,12 @@ export function heatmapPanel(market, { alive = () => true } = {}) {
         style: { left: c.x + "px", top: c.y + "px", width: c.w + "px", height: c.h + "px", background: tileColor(pct) },
         onclick: () => ((selected = c.r), infoLine(), paint()),
       });
-      if (big1) t.append(h("b", { style: { fontSize: f + "px" } }, name), h("i", { style: { fontSize: Math.max(f * 0.8, 9) + "px" } }, pctText(pct)));
-      else if (c.w > 26 && c.h > 15) t.append(h("b", { style: { fontSize: "9px" } }, name.slice(0, Math.max(1, Math.floor(c.w / 10)))));
+      if (big1) t.append(h("b", { style: { fontSize: f + "px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: c.w < 70 ? "nowrap" : "normal" } }, name), h("i", { style: { fontSize: Math.max(f * 0.8, 9) + "px" } }, pctText(pct)));
+      else if (c.w > 26 && c.h > 15) {
+        // 작은 타일: 들어가는 글자 수만큼만 보이되 잘렸으면 …로 표시한다(전체 이름은 눌러서·마우스를 올려 확인).
+        const fit = Math.max(1, Math.floor((c.w - 4) / 9));
+        t.append(h("b", { style: { fontSize: "9px" } }, name.length > fit ? name.slice(0, Math.max(1, fit - 1)) + "…" : name));
+      }
       frag.append(t);
     }
     map.replaceChildren(frag);

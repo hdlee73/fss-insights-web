@@ -11,7 +11,7 @@ const FIRST_MONTH = "202401";
 const BASES = ["별도", "연결"];
 
 export const SECTORS = [
-  ["F", "증권"], ["G", "운용"], ["A", "은행"], ["H", "생보"], ["I", "손보"], ["C", "카드"], ["E", "저축은행"], ["M", "부신사"], ["L", "금융지주"],
+  ["F", "증권"], ["G", "운용"], ["A", "은행"], ["H", "생보"], ["I", "손보"], ["C", "카드"], ["E", "저축은행"], ["M", "부동산신탁(부신사)"], ["L", "금융지주"],
 ];
 // 투자자문·일임사(ADV)는 서버가 FISIS에서 회사별 자료를 찾아 둔 경우에만 권역 목록에 더한다.
 const sectorsReady = api("/fisis/sectors").then((r) => {
@@ -22,6 +22,9 @@ const DEFAULT_PL_KEYS = ["revenue", "expense", "opinc", "netincome"];
 const CARD_PL_KEYS = ["revenue", "expense", "netincome"];
 const FINANCE_LABELS = { assets: "자산총계", liab: "부채총계", equity: "자기자본", revenue: "영업수익", expense: "영업비용", opinc: "영업이익", netincome: "당기순이익" };
 const FOREIGN_BROKER = /지점|골드만|모간스탠리|모건스탠리|메릴린치|비엔피|BNP|씨엘에스에이|CLSA|크레디|노무라|맥쿼리|유비에스|UBS|제이피모간|JP모간|도이치|소시에테|나틱시스|다이와|미즈호|HSBC|에이치에스비씨|바클레이|스탠다드차타드|씨티|ING|아이엔지|SMBC|라자드|이스트스프링|아이씨엠|ICM|CMS|씨엠에스|에스지|SG|CGS|CIMB|씨아이엠비|글로벌마켓|알비에스|RBS|스미토모|미쓰비시|도쿄|SBI증권/;
+// 은행 권역의 외국계 은행 지점(이름에 '지점'이 없는 곳 포함). 한국씨티·SC제일 같은 국내 법인은 해당하지 않는다.
+const FOREIGN_BANK = /지점|제이피모간|JP모간|도이치|뱅크오브|비엔피|BNP|ING|아이엔지|HSBC|에이치에스비씨|미쓰비시|미즈호|스미토모|SMBC|소시에테|크레디|바클레이|중국(은행|건설|공상|농업)|교통은행|호주뉴질랜드|ANZ|DBS|OCBC|UOB|노바스코샤|스테이트스트리트|뉴욕멜론|골드만|모간스탠리|모건스탠리/;
+const isForeignBranch = (sector, name) => (sector === "F" ? FOREIGN_BROKER.test(name) : sector === "A" ? FOREIGN_BANK.test(name) : false);
 const RATIO_ROWS = {
   F: [["ncr", "순자본비율(개별)"], ["ncr_c", "순자본비율(연결)"], ["lev", "레버리지비율"], ["liq", "유동성비율"]],
   A: [["bis", "BIS기준 자기자본비율"], ["delinq", "총대출채권 연체율"], ["npl", "고정이하여신비율"], ["lcr", "유동성커버리지비율"]],
@@ -182,6 +185,7 @@ async function list(root, params, ctx, sector) {
     const ps = picks().filter((p) => p.sector === sector);
     info.replaceChildren(
       h("span", null, ps.length ? `비교 선택 ${ps.length}/${MAX_COMPARE}: ${ps.map((p) => p.name).join(", ")}` : `회사를 누르면 상세, 체크하면 비교(최대 ${MAX_COMPARE}곳) · ${NOTICE}`),
+      h("div", { class: "note", style: { flexBasis: "100%" } }, "총자산은 분기말 기준이며, 금융통계정보시스템(FISIS) 공표 시차로 통상 3~6개월 전 자료입니다. 외국계 지점은 순위에서 제외하고 맨 뒤에 모았습니다."),
       h("div", { class: "acts" },
         ps.length ? h("button", { class: "btn ghost sm", type: "button", onclick: () => (store.set("fisis.picks", picks().filter((p) => p.sector !== sector)), draw()) }, "선택 해제") : null,
         ps.length >= 2 ? h("button", { class: "btn sm", type: "button", onclick: () => ctx.go({ sector, compare: ps.map((p) => p.code).join(",") }) }, "비교하기") : null));
@@ -190,8 +194,8 @@ async function list(root, params, ctx, sector) {
     drawInfo();
     const q = input.value.trim().toLowerCase();
     const sorted = [...all].sort((a, b) => {
-      const fa = sector === "F" && FOREIGN_BROKER.test(a.name) ? 1 : 0;
-      const fb = sector === "F" && FOREIGN_BROKER.test(b.name) ? 1 : 0;
+      const fa = isForeignBranch(sector, a.name) ? 1 : 0;
+      const fb = isForeignBranch(sector, b.name) ? 1 : 0;
       if (fa !== fb) return fa - fb;
       if (fundData) {
         const na = fundOf(a), nb = fundOf(b);
@@ -206,8 +210,16 @@ async function list(root, params, ctx, sector) {
     });
     const shown = sorted.filter((c) => !q || c.name.toLowerCase().includes(q));
     const ps = new Set(picks().filter((p) => p.sector === sector).map((p) => p.code));
+    // 순위는 국내 회사끼리만 매긴다. 외국계 지점은 맨 뒤에 모아 순위 번호 없이 보여 준다.
+    let domRank = 0;
+    const rankLabel = (c) => {
+      if (q) return "";
+      if (isForeignBranch(sector, c.name)) return "외국계 지점 · ";
+      return `${++domRank}위 · `;
+    };
     body.replaceChildren(...(shown.length ? shown.map((c, i) => {
       const a = assets[c.code];
+      const rk = rankLabel(c);
       const fv = fundData ? fundOf(c) : null;
       const cb = h("input", { type: "checkbox", title: "비교에 담기", "aria-label": `${c.name} 비교에 담기` });
       cb.checked = ps.has(c.code);
@@ -219,8 +231,8 @@ async function list(root, params, ctx, sector) {
       return h("div", { class: "item co-row", onclick: () => ctx.go({ sector, co: c.code }) },
         h("span", { class: "avatar" }, c.name.replace(/^(주식회사|㈜)/, "").trim().slice(0, 1)),
         h("div", { class: "body" }, h("div", { class: "t" }, c.name), fundData
-          ? h("div", { class: "m" }, fv != null ? `${q ? "" : `${i + 1}위 · `}펀드 순자산 ${fundMod.eokText(fv)}원 (${fundMod.dateLabel(fundData.asOf.recent)})` : "펀드 순자산 자료 없음")
-          : a ? h("div", { class: "m" }, `${q ? "" : `${i + 1}위 · `}총자산 ${valueText(a.value, a.unit)} (${monthLabel(a.month)})`) : null),
+          ? h("div", { class: "m" }, fv != null ? `${rk}펀드 순자산 ${fundMod.eokText(fv)}원 (${fundMod.dateLabel(fundData.asOf.recent)})` : "펀드 순자산 자료 없음")
+          : a ? h("div", { class: "m" }, `${rk}총자산 ${valueText(a.value, a.unit)} (${monthLabel(a.month)})`) : null),
         h("label", { class: "acts", onclick: (e) => e.stopPropagation() }, cb));
     }) : [message("검색 결과가 없습니다.")]));
   };

@@ -2,7 +2,7 @@
 // 조문 번호 없는 낱말은 법령·행정규칙·판례·조문 키워드 통합 검색으로 보여 준다.
 // 주소: ?q=검색어&asOf=yyyyMMdd · &cmp=1 비교표 · ?prec=판례 · ?mst=법령&name= · ?adm=행정규칙
 import { setHeader } from "../app.js";
-import { APP_NAME, APP_VERSION, dialog, download, errorText, h, icon, iconButton, loading, message, share, store, toast } from "../core.js";
+import { APP_NAME, APP_VERSION, cached, dialog, download, errorText, h, icon, iconButton, loading, message, share, skeleton, store, toast } from "../core.js";
 import * as L from "../lib/law-core.js";
 import { previewPrint } from "../lib/report.js";
 import { lawTabs } from "../lib/lawtabs.js";
@@ -94,6 +94,15 @@ function idle(ctx) {
     h("button", { type: "button", onclick: () => ctx.go({ q }) }, q),
     onRemove ? h("button", { type: "button", class: "x", title: "삭제", "aria-label": `${q} 삭제`, onclick: onRemove }, icon("x")) : null);
   const wrap = h("div", { class: "stack" });
+  // 첫 화면이 비어 보이지 않게 최근 개정된 금융 법령 몇 건을 보여 준다(법령개정 소식 화면과 같은 자료·캐시).
+  const recentBox = h("div", { class: "list" }, skeleton(3));
+  import("../lib/lawnews.js").then(async (m) => {
+    const rows = await cached("lawnews.all2", 6 * 3600 * 1000, () => m.loadLawNews({ per: 3, limit: 80, sub: true }));
+    const top = rows.slice(0, 5);
+    recentBox.replaceChildren(...(top.length ? top.map((x) => h("a", { class: "item ln-row", href: m.docHref(x) }, h("div", { class: "body" },
+      h("div", { class: "t" }, x.name, " ", h("span", { class: "tag blue" }, x.kind)),
+      h("div", { class: "m" }, `${x.adm ? "발령" : "공포"} ${String(x.promulgationDate || "").replace(/^(\d{4})(\d{2})(\d{2})$/, "$1.$2.$3")}`)), icon("chevron-right"))) : [h("p", { class: "note" }, "표시할 개정 소식이 없습니다.")]));
+  }).catch(() => recentBox.replaceChildren(h("p", { class: "note" }, "최근 개정 소식을 불러오지 못했습니다. ‘더 보기’에서 다시 시도해 주세요.")));
   const draw = () => {
     const fav = favorites();
     const recent = store.get("law.recent", []);
@@ -103,6 +112,8 @@ function idle(ctx) {
         h("p", { class: "note" }, "‘자본시장법 제85조’처럼 법령명과 조문을 넣으면 그 조문이 위임한 시행령·시행규칙·감독규정·시행세칙을 항·호 단위로 이어 보여 주고, 그 조문을 인용한 판례를 골라 드립니다. 낱말만 넣으면 법령·행정규칙·판례와 조문 제목·내용을 함께 찾습니다."),
         h("div", { class: "section-label" }, "이렇게 찾아보세요"),
         h("div", { class: "lw-chips" }, EXAMPLES.map((q) => chip(q)))),
+      h("section", { class: "card" }, h("div", { class: "ch" }, icon("file-text"), h("h3", null, "최근 개정 법령"),
+        h("div", { class: "ch-acts" }, h("a", { class: "link-more", href: "#/lawnews" }, "더 보기"))), recentBox),
       fav.length ? h("section", { class: "card" }, h("div", { class: "ch" }, icon("star"), h("h3", null, "보관함")),
         h("div", { class: "lw-chips" }, fav.map((q) => chip(q, () => (store.set("law.favorites", favorites().filter((x) => x !== q)), draw()))))) : null,
       recent.length ? h("section", { class: "card" }, h("div", { class: "ch" }, icon("history"), h("h3", null, "최근 조회"),
@@ -199,7 +210,7 @@ function treeView(root, tree, key, params, ctx) {
         h("div", { class: "lw-head-t" }, h("span", { class: "lv-badge l0" }, "법률"), h("h2", null, title)), star),
       h("div", { class: "lw-chips" },
         h("span", { class: "pill sm" }, `하위 규정 ${L.descendants(tree.root)}개`),
-        tree.cited.length ? h("span", { class: "pill sm" }, `인용된 법규 ${tree.cited.length}건`) : null,
+        tree.cited.length ? h("span", { class: "pill sm" }, `인용된 법규 ${tree.cited.reduce((s, n) => s + 1 + L.descendants(n), 0)}건`) : null,
         h("span", { class: "pill sm" }, `관련 판례 ${tree.precedents.length}건`),
         h("button", { type: "button", class: "pill sm" + (tree.version ? " on" : ""), onclick: versions }, icon("history"), tree.version ? `${L.formatYmd(tree.version.effectiveDate)} 시행 기준` : "현행 기준 · 시행 연혁")),
       tree.warnings.length ? h("div", { class: "lw-warn" }, tree.warnings.map((w) => h("div", null, "※ " + w))) : null));
@@ -436,7 +447,7 @@ function splitView(tree, viewRoot, cited, v, opts, redraw, ctx) {
   const walk = (n, d, out) => (out.push(row(n, d)), n.children.forEach((c) => walk(c, d + 1, out)), out);
   const nav = h("div", { class: "card lw-nav" },
     walk(viewRoot, 0, []),
-    cited.length ? [h("div", { class: "section-label" }, `인용된 법규 ${cited.length}건`), cited.flatMap((c) => walk(c, 0, []))] : null,
+    cited.length ? [h("div", { class: "section-label" }, `인용된 법규 ${cited.reduce((s, n) => s + 1 + L.descendants(n), 0)}건`), cited.flatMap((c) => walk(c, 0, []))] : null,
     h("div", { class: "section-label" }, `관련 판례 ${tree.precedents.length}건`),
     tree.precedents.length ? h("div", { class: "list" }, tree.precedents.map((p) => precRow(p, ctx))) : h("p", { class: "note" }, "이 조문을 인용한 판례를 찾지 못했어요."));
 

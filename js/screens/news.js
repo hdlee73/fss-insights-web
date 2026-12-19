@@ -65,6 +65,7 @@ const results = new Map();
 addEventListener("fss-refresh", () => results.clear()); // 헤더의 새로고침 버튼
 let filterOpen = false; // 필터를 펼친 채로 조건을 바꿔도 접히지 않게
 const TTL = 3 * 60 * 1000;
+const PAGE = 50; // 목록에 한 번에 그리는 기사 수
 
 export async function render(root, params, ctx) {
   if (params.view === "monitor") return renderMonitor(root, ctx);
@@ -129,6 +130,7 @@ export async function render(root, params, ctx) {
     if (page) {
       const parts = [`${page.note} · 가져온 ${page.fetched}건 중 ${page.articles.length}건 표시`];
       if (page.duplicates > 0) parts.push(`중복 ${page.duplicates}건 제외`);
+      if (page.irrelevant > 0) parts.push(`제목·요약에 검색어가 없는 기사 ${page.irrelevant}건 제외`);
       if (page.outletExcluded > 0) parts.push(`언론 범위 ${page.outletExcluded}건 제외`);
       if (page.failed > 0) parts.push(`일부 검색 ${page.failed}건 실패`);
       detail.textContent = parts.join(" · ");
@@ -138,28 +140,29 @@ export async function render(root, params, ctx) {
       h("div", { class: "nh-t", onclick: () => page && (detail.hidden = !detail.hidden), role: page ? "button" : null },
         h("h3", null, title), count ? h("small", null, count, " · 상세 ▾") : null),
       h("div", { class: "ch-acts" },
-        iconButton("home", "맞춤 뉴스", () => ((input.value = ""), ctx.go({}))),
-        iconButton("refresh-cw", "새로고침", () => {
-          forget("news:");
-          results.delete(key(q, s));
-          ctx.go(params, { replace: true });
-        })),
+        iconButton("home", "맞춤 뉴스", () => ((input.value = ""), ctx.go({})))), // 새로고침은 헤더 우측 공통 버튼
       detail);
   };
 
-  const drawList = (articles) => {
+  let shown = PAGE;
+  let lastArticles = [];
+  const drawList = (articles, keep = false) => {
+    if (!keep) shown = PAGE;
+    lastArticles = articles;
     if (!articles.length) {
       list.replaceChildren(message(bmOnly ? "즐겨찾기한 기사가 없습니다.\n기사의 북마크 버튼을 눌러 저장해 보세요." : "조건에 맞는 기사를 찾지 못했습니다.\n검색 기간을 넓히거나 전체 언론으로 바꿔 보세요."));
       return;
     }
     const out = [];
     let prev = null;
-    for (const a of articles) {
+    for (const a of articles.slice(0, shown)) {
       const sec = daySection(a.at);
       if (sec !== prev) out.push(h("div", { class: "news-day" }, sec));
       prev = sec;
       out.push(articleRow(a));
     }
+    // 한꺼번에 수백 건을 그리지 않고 PAGE건씩 보여 준다.
+    if (articles.length > shown) out.push(h("button", { class: "btn ghost", type: "button", style: { margin: "10px auto", display: "block" }, onclick: () => ((shown += PAGE), drawList(lastArticles, true)) }, `기사 더 보기 (${shown}/${articles.length})`));
     list.replaceChildren(...out);
   };
 
@@ -213,7 +216,7 @@ export async function render(root, params, ctx) {
         state.page = { ...p, articles: merged, hasMore: next.hasMore, nextStart: next.nextStart, fetched: p.fetched + next.fetched,
           duplicates: p.duplicates + next.duplicates + cross, outletExcluded: p.outletExcluded + next.outletExcluded, failed: p.failed + next.failed };
         drawHead(title, state.page);
-        drawList(state.page.articles);
+        drawList(state.page.articles, true);
         drawMore();
       } catch (e) {
         toast(friendly(e));

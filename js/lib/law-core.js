@@ -933,7 +933,14 @@ async function pool(items, limit, fn) {
 }
 const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
 export const formatYmd = (s) => (s && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6)}` : s || "");
-const msg = (e) => e?.message || String(e);
+/** 사용자에게 보이는 오류 문구: HTTP 코드·내부 메시지는 감추고 알아볼 수 있는 안내로 바꾼다(원문은 콘솔에만 남긴다). */
+const msg = (e) => {
+  const raw = e?.message || String(e);
+  try { console.warn("[law]", raw); } catch {}
+  if (/HTTP\s*(5\d\d|429)|timeout|timed out|abort|network|fetch|연결/i.test(raw)) return "서버 응답이 지연되고 있어요. 잠시 후 다시 시도해 주세요.";
+  if (/HTTP\s*4\d\d/i.test(raw)) return "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.";
+  return raw.replace(/HTTP\s*\d{3}/gi, "서버 오류");
+};
 
 export class LawError extends Error {}
 
@@ -973,10 +980,18 @@ export async function getDelegationTree(input, { asOf = null, onStep = () => {} 
   let rules = row?.rules || [];
   let decreeName = threeTier?.decreeName || null;
   let ruleName = threeTier?.ruleName || null;
-  onStep("시행령 본문에서 인용 조문 찾는 중");
+  // 감독규정·시행세칙·판례는 시행령 조회 결과와 무관하므로 먼저 함께 출발시켜 전체 대기 시간을 줄인다.
+  onStep("시행령·감독규정·판례를 함께 찾는 중");
+  const precP = relevantPrecedents(law, query.article, warnings);
+  const adminP = (async () => {
+    const [supNames, detNames] = await adminRuleNames(law);
+    return Promise.all([loadAdminRules(supNames, warnings), loadAdminRules(detNames, warnings)]);
+  })();
+  precP.catch(() => {});
+  adminP.catch(() => {});
   const fd = await findCiting(decreeName || `${law.name} 시행령`, !version, warnings, (t) => refersTo(t, LAW_PREFIX, query.article));
   if (fd && fd[1].length) {
-    if (!decrees.length) warnings.push(`3단 비교에서 시행령 연결을 받지 못해, 시행령 본문의 '법 ${noDisplay(query.article)}' 인용으로 찾았습니다.`);
+    if (!decrees.length) warnings.push(`시행령은 본문에서 '법 ${noDisplay(query.article)}'을 인용한 조문으로 찾았어요. 위임 관계가 아닌 조문이 섞일 수 있으니 원문을 함께 확인해 주세요.`);
     decreeName ||= fd[0];
     decrees = [...decrees, ...fd[1].filter((f) => !decrees.some((d) => sameNo(d.number, f.number)))];
   }
@@ -988,10 +1003,8 @@ export async function getDelegationTree(input, { asOf = null, onStep = () => {} 
     rules = [...rules, ...fr[1].filter((f) => !rules.some((r) => sameNo(r.number, f.number)))];
   }
 
-  onStep("감독규정·시행세칙과 판례 찾는 중");
-  const precP = relevantPrecedents(law, query.article, warnings);
-  const [supNames, detNames] = await adminRuleNames(law);
-  const [supervisory, details, prec] = await Promise.all([loadAdminRules(supNames, warnings), loadAdminRules(detNames, warnings), precP]);
+  onStep("감독규정·시행세칙과 판례 정리 중");
+  const [[supervisory, details], prec] = await Promise.all([adminP, precP]);
 
   const split = buildSplit({ lawName: law.name, lawArticle, decreeName, decrees, ruleName, rules, supervisory, details });
   let rootN = split.root;
@@ -1049,7 +1062,7 @@ async function loadAdminRules(names, warnings) {
 async function relevantPrecedents(law, no, warnings) {
   const target = `${law.name} ${noDisplay(no)}`;
   const s = await settle(repo.searchPrecedents(target));
-  if (!s.ok) warnings.push(`판례 조회 실패: ${msg(s.error)}`);
+  if (!s.ok) warnings.push(`판례를 불러오지 못했어요(${msg(s.error)})`);
   const candidates = (s.ok ? s.value : []).slice(0, 40);
   if (!candidates.length) return [[], `'${target}'을(를) 본문에서 찾은 판례가 없어요.`];
   const names = [...new Set([law.name, law.abbreviation, ...LawAliases.namesFor(law.name)].filter(Boolean))];

@@ -46,12 +46,16 @@ async function loadAll() {
   ]);
   // 집계는 매일 24:00 한 번. 예전(12시 포함) 기록은 그래프가 들쭉날쭉해지므로 24시 마감 기록만 쓴다.
   const daily = (Array.isArray(history) ? history : []).filter((x) => x.slot !== "1200");
-  return { snapshot, history: daily, reports: (Array.isArray(reports) ? reports : []).filter((r) => r.slot !== "1200"), coins, fin, long };
+  // 같은 날짜·시각의 일보가 두 번 올라온 경우(예: 11/09) 한 건만 보여 준다.
+  const seenReport = new Set();
+  const dailyReports = (Array.isArray(reports) ? reports : []).filter((r) => r.slot !== "1200" && !seenReport.has(r.date + "|" + (r.slot || "")) && seenReport.add(r.date + "|" + (r.slot || "")));
+  return { snapshot, history: daily, reports: dailyReports, coins, fin, long };
 }
 
 // ---------- 서식 ----------
 const num = (v, d = 0) => (v == null || !Number.isFinite(v) ? "-" : v.toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d }));
-const won = (v) => (v == null ? "-" : Math.abs(v) >= 1e12 ? num(v / 1e12, 2) + "조" : Math.abs(v) >= 1e8 ? num(v / 1e8) + "억" : num(v));
+// 거래금액: 1조 이상은 조, 1억 이상은 억, 100만 원 이상은 소수 둘째 자리 억, 그보다 작으면 만 단위(원 단위 생숫자는 보이지 않게)
+const won = (v) => (v == null ? "-" : Math.abs(v) >= 1e12 ? num(v / 1e12, 2) + "조" : Math.abs(v) >= 1e8 ? num(v / 1e8) + "억" : Math.abs(v) >= 1e6 ? num(v / 1e8, 2) + "억" : Math.abs(v) >= 1e4 ? num(v / 1e4) + "만" : num(v));
 const price = (v) => (v == null ? "-" : v >= 100 ? num(v) : v >= 1 ? num(v, 2) : v >= 0.01 ? num(v, 4) : v > 0 ? num(v, Math.min(10, 2 - Math.floor(Math.log10(Math.max(v, 1e-10))))) : "0");
 const pct = (r, d = 1, signed = false) => (r == null ? "-" : (signed && r * 100 >= 0.5 / 10 ** d ? "+" : "") + num(r * 100, d) + "%");
 const pp = (diff) => (diff == null ? "-" : (diff * 100 >= 0.05 ? "+" : "") + num(diff * 100, 1) + "%p");

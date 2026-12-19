@@ -87,6 +87,8 @@ const holders = (corp) => cached("dart.h:" + corp, 3_600_000, () => api("/dart/h
 export const finance = (corp) => cached("dart.f:" + corp, 3_600_000, () => api("/dart/finance", { corp }));
 const filings = (corp, type, from, to) => cached(`dart.l:${corp}|${type}|${from}|${to}`, 600_000, () => api("/dart/filings", { corp, type, from, to }));
 
+const POPULAR = ["삼성전자", "SK하이닉스", "KB금융", "신한지주", "하나금융지주", "우리금융지주", "삼성생명", "미래에셋증권", "한국투자증권", "카카오뱅크", "NH투자증권", "삼성화재"];
+
 export async function render(root, params, ctx) {
   if (params.corp) return detail(root, params, ctx);
   return home(root, params, ctx);
@@ -114,7 +116,7 @@ async function home(root, params, ctx) {
   const feedBox = h("div", { class: "card list" });
   left.append(
     h("div", { class: "section-label" }, h("span", null, "★ 관심기업" + (watch.length ? ` ${watch.length}곳` : "")),
-      watch.length ? h("div", { class: "acts" }, iconButton("refresh-cw", "새로고침", () => loadFeed(true))) : null),
+      null),
     watch.length ? chips : h("p", { class: "note" }, "검색 결과의 별(★)을 눌러 관심기업을 담으면 새 공시와 주가를 한곳에서 볼 수 있습니다."));
   if (watch.length) {
     left.append(h("div", { class: "section-label", style: { marginTop: "14px" } }, "관심기업 새 공시 · 최근 7일"), feedBox);
@@ -138,6 +140,9 @@ async function home(root, params, ctx) {
     right.append(h("div", { class: "section-label", style: { marginTop: "14px" } }, "최근 검색"),
       h("div", { class: "row-gap" }, recent.map((w) => h("button", { class: "pill", type: "button", onclick: () => ctx.go({ q: w }) }, w))));
   }
+  // 첫 화면이 비어 보이지 않게 자주 찾는 기업을 바로 검색할 수 있는 칩을 둔다.
+  right.append(h("div", { class: "section-label", style: { marginTop: "14px" } }, "자주 찾는 기업"),
+    h("div", { class: "row-gap", style: { flexWrap: "wrap" } }, POPULAR.map((w) => h("button", { class: "pill", type: "button", onclick: () => ctx.go({ q: w }) }, w))));
   right.append(h("p", { class: "note", style: { marginTop: "16px" } }, "DART(금융감독원 전자공시) 자료이며 주가는 지연될 수 있습니다."));
 
   function drawChips(counts = {}) {
@@ -182,8 +187,8 @@ async function results(root, q, ctx) {
   store.set("dart.recent", [q, ...store.get("dart.recent", []).filter((w) => w !== q)].slice(0, MAX_RECENT));
   if (!items.length) return list.replaceChildren(message("검색 결과가 없습니다. 상장사·외부감사 대상 법인 위주로 찾습니다."));
   list.replaceChildren(...items.map((c) => h("div", { class: "item co-row", onclick: () => ctx.go({ corp: c.corp, name: c.name }) },
-    h("span", { class: "avatar" }, c.name.slice(0, 1)),
-    h("div", { class: "body" }, h("div", { class: "t" }, c.name), h("div", { class: "m" }, marketTag(clsOf(c)), c.stock || "")),
+    h("span", { class: "avatar" }, String(c.name || "?").slice(0, 1)),
+    h("div", { class: "body" }, h("div", { class: "t" }, c.name || ""), h("div", { class: "m" }, marketTag(clsOf(c)), c.stock || "")),
     h("div", { class: "acts" }, starButton(c)))));
 }
 

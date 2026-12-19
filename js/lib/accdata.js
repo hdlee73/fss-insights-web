@@ -33,6 +33,27 @@ export function loadData(name) {
   });
 }
 
+/**
+ * 같은 질의회신이 출처만 달리(KASB 직접·회계위키 경유·금감원 게시글 중복 등) 여러 번 올라온 것을 한 건으로 합친다.
+ * 제목(공백·기호 뺀 것)+날짜가 같으면 같은 자료로 보고, 한국회계기준원·금감원 직접 수집분을 대표로 남기며 다른 출처는 출처 줄에 덧붙인다.
+ */
+export function dedupeBoard(items) {
+  const norm = (t) => String(t || "").replace(/[\s\W_]+/g, "").toLowerCase();
+  const direct = (b) => (/직접 수집/.test(b.source || "") ? 0 : 1);
+  const order = items.map((b, i) => [b, i]).sort((a, b) => direct(a[0]) - direct(b[0]) || a[1] - b[1]);
+  const rep = new Map(); // 키 → [대표 항목, 원래 순서]
+  const solo = [];
+  for (const [b, i] of order) {
+    const t = norm(b.title);
+    if (!t) { solo.push([b, i]); continue; }
+    const k = t + "|" + (b.date || "");
+    const hit = rep.get(k);
+    if (!hit) rep.set(k, [b, i]);
+    else if (b.source && !String(hit[0].source || "").includes(b.source)) hit[0] = { ...hit[0], source: `${hit[0].source || ""} · 같은 자료: ${b.source}` };
+  }
+  return [...rep.values(), ...solo].sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+}
+
 export const terms = (q) => q.trim().split(/\s+/).filter(Boolean).map((t) => t.toLowerCase());
 export const matchAll = (hay, ts) => {
   const s = hay.toLowerCase();
@@ -58,11 +79,13 @@ export function standardSource(group) {
 
 /** 회사명 → DART 검색어: ㈜·(주)·주식회사와 '(現 …)' 같은 괄호 설명을 뗀다. 가려진 이름(○○○)이면 빈 문자열. */
 export function dartQuery(raw) {
-  const s = String(raw || "").replace(/\([^)]*\)/g, " ").replace(/㈜|주식회사/g, "").replace(/\s+/g, " ").trim();
-  return /[0-9A-Za-z가-힣]/.test(s.replace(/[○◯◌●□■◎☆★△▲◇◆]/g, "")) ? s : "";
+  const text = String(raw || "");
+  // 이름을 가린 표기(○○○·□□□·OOO·XXX 등 두 글자 이상 이어진 가림 기호)가 들어 있으면 찾을 수 없으므로 검색 링크를 만들지 않는다.
+  if (/[○◯◌●□■◎☆★△▲▽▼◇◆♧♣♤♠♡♥♢♦]{2,}|\bO{2,}\b|\bX{2,}\b|[Oo]{3,}|[Xx]{3,}/.test(text)) return "";
+  const s = text.replace(/\([^)]*\)/g, " ").replace(/㈜|주식회사/g, "").replace(/\s+/g, " ").trim();
+  return /[0-9A-Za-z가-힣]/.test(s) ? s : "";
 }
 
-/** 목록 항목의 명시적 버튼: 「기업개황 등」(DART 검색, 가려진 이름이면 숨김)과 「세부내용」. 회사명 자체는 글자로만 둔다. */
 export function caseButtons(company, open) {
   const q = dartQuery(company);
   return h("div", { class: "case-btns" },

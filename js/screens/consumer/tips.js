@@ -2,12 +2,16 @@
 import { setHeader } from "./hdr.js";
 import { card, dotDate, errorText, h, icon, loadJson, loading, message, searchBox } from "../../core.js";
 
+const TIPS_URL = "https://raw.githubusercontent.com/hdlee73/FSS_insights/consumer-data/tips.json";
+
 export async function render(root, params, ctx) {
   setHeader("금융꿀팁·소비자경보", "금융감독원이 알리는 소비자 유의사항");
   root.append(loading());
   let tips, links;
   try {
-    [tips, links] = await Promise.all([loadJson("data/consumer/tips.json"), loadJson("data/consumer/links.json")]);
+    // 매일 모은 최신 목록(consumer-data 브랜치)을 먼저 쓰고, 없으면 앱에 들어 있는 자료를 쓴다.
+    const fresh = loadJson(TIPS_URL).then((d) => (Array.isArray(d?.items) && d.items.length ? d : null), () => null);
+    [tips, links] = await Promise.all([fresh.then((d) => d || loadJson("data/consumer/tips.json")), loadJson("data/consumer/links.json")]);
   } catch (e) {
     root.replaceChildren(message("자료를 불러오지 못했습니다.\n" + errorText(e), { error: true }));
     return;

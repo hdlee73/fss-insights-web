@@ -40,7 +40,7 @@ export async function render(root, params, ctx) {
     tabs(labels.map((l, i) => `${l} ${count(filters[i])}`), tab, (i) => ((tab = i), redraw())),
     h("form", { class: "search", onsubmit: (e) => e.preventDefault() }, icon("search"), input),
     list,
-    h("p", { class: "note", style: { margin: "12px 2px" } }, "브라우저 데이터를 지우면 보관함도 사라집니다. 중요한 내용은 ‘내보내기’로 파일에 백업해 두세요. ", h("a", { class: "link-more", href: "#/alerts?view=settings" }, "알림 설정"))
+    h("p", { class: "note", style: { margin: "12px 2px" } }, "브라우저 데이터를 지우면 보관함도 사라집니다. 중요한 내용은 ‘내보내기’로 파일에 백업해 두세요. ", items.length ? h("a", { class: "link-more", href: "#/alerts?view=settings" }, "알림 설정") : null) // 비어 있을 땐 위의 ‘알림 설정’ 단추 하나만
   );
   draw();
 }

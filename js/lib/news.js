@@ -121,6 +121,7 @@ export function parseQuery(raw) {
   const gs = uniq(groups.map((g) => uniq(g, (x) => x.toLowerCase())), (g) => g.join("\u001f").toLowerCase());
   if (gs.length > MAX_BRANCHES) throw tooMany();
   return {
+    groups: gs,
     queries: gs.map((g) => g.map((t) => (/\s/.test(t) ? `"${t.replace(/"/g, "")}"` : t)).join(" ")),
     terms: uniq(gs.flat(), (x) => x.toLowerCase()),
     boolean: tokens.some((t) => t === "AND" || t === "OR" || t === "("),
@@ -170,6 +171,12 @@ function tokenize(raw, excluded) {
     }
   }
   return out;
+}
+/** 글(제목+요약)에 검색 묶음 중 하나의 모든 단어가 들어 있는지(대소문자·공백 무시). */
+export function matchesGroups(text, groups) {
+  const t = String(text).toLowerCase();
+  const tc = t.replace(/\s+/g, "");
+  return (groups || []).some((g) => g.every((w) => { const x = String(w).toLowerCase(); return t.includes(x) || tc.includes(x.replace(/\s+/g, "")); }));
 }
 export const isExcluded = (text, ex) => ex.some((e) => e && text.toLowerCase().includes(e.toLowerCase()));
 
@@ -229,7 +236,11 @@ async function naverFirst(query, range, start, size, note) {
 }
 const noteText = (note) => note.fallback || (note.naver ? "네이버 뉴스" : "Google 뉴스");
 
-function refine(items, s, kws) {
+// 맞춤 뉴스(키워드 자동 수집)에서 금융과 무관한 연예·스포츠·운세성 기사를 뺀다. 직접 검색 결과에는 적용하지 않는다.
+const NOISE = /연예|아이돌|드라마|예능|배우\s|가수\s|열애|결혼설|이혼설|스포츠|야구|축구|농구|배구|골프|올림픽|운세|로또|오늘의 날씨|부고/;
+export const isNoise = (title) => NOISE.test(String(title || ""));
+function refine(items, s, kws, { denoise = false } = {}) {
+  items = denoise ? items.filter((a) => !isNoise(a.title)) : items;
   const inScope = items.filter((a) => s.scope === "ALL" || isMajor(a.source, a.link));
   const seen = new Set();
   const articles = inScope
@@ -255,10 +266,13 @@ export async function search(query, s = settings(), start = 1) {
   const note = {};
   const { res, failed } = await gather(plan.queries.map((q) => ({ run: () => naverFirst(q, s.range, start, 100, note) })));
   const pages = res.filter((r) => r.status === "fulfilled").map((r) => r.value);
-  const fetched = pages.flatMap((p) => p.articles).filter((a) => !isExcluded(`${a.title} ${a.summary}`, plan.excluded));
-  const r = refine(fetched, s, plan.terms);
+  const all = pages.flatMap((p) => p.articles).filter((a) => !isExcluded(`${a.title} ${a.summary}`, plan.excluded));
+  // 검색 서비스는 본문·유사어까지 넓게 찾는다(예: '금리' → 금 시세 기사). 제목·요약에 검색어(묶음의 모든 단어)가 실제로 든 기사만 남긴다.
+  const fetched = all.filter((a) => matchesGroups(`${a.title} ${a.summary}`, plan.groups));
+  const r = { ...refine(fetched, s, plan.terms) };
+  r.irrelevant = all.length - fetched.length;
   const more = pages.filter((p) => p.hasMore);
-  return { ...r, fetched: fetched.length, hasMore: more.length > 0, nextStart: more.length ? Math.max(...more.map((p) => p.nextStart)) : 1, note: noteText(note), failed };
+  return { ...r, fetched: all.length, hasMore: more.length > 0, nextStart: more.length ? Math.max(...more.map((p) => p.nextStart)) : 1, note: noteText(note), failed };
 }
 
 /** 맞춤 뉴스: 내 키워드마다 첫 쪽을 모은다. 키워드에 붙인 제외어는 그 키워드로 찾은 기사에만 적용. */
@@ -278,7 +292,7 @@ export async function home(s = settings()) {
   const { res, failed } = await gather(jobs);
   const fetched = res.flatMap((r, i) => (r.status === "fulfilled" ? r.value.articles.filter((a) => !isExcluded(`${a.title} ${a.summary}`, jobs[i].excluded)) : []));
   const terms = [...new Set(s.keywords.flatMap((k) => { try { return parseQuery(k).terms; } catch { return [k]; } }))];
-  return { ...refine(fetched, s, terms), fetched: fetched.length, hasMore: false, nextStart: 1, note: noteText(note), failed };
+  return { ...refine(fetched, s, terms, { denoise: true }), fetched: fetched.length, hasMore: false, nextStart: 1, note: noteText(note), failed };
 }
 
 /** 회사별 뉴스: 최근 3일, 회사명이 제목·요약에 든 기사만(언론 범위는 전체). 영문·약칭 이름으로도 찾아 합친다. */

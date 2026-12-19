@@ -35,7 +35,12 @@ function load() {
       window.FSS_ERRLOG?.log("load-case", e.message, e.stack);
     }
   }
-  if (!list.length) list.push(newInspection(1));
+  if (!list.length) {
+    // 첫 방문: 기본 검사건을 만들자마자 저장한다. 저장하지 않으면 화면을 다시 그릴 때마다 새 번호로 만들어져
+    // '제재건 1'을 눌러도 주소의 검사건·제재건 번호가 맞지 않아 본문이 바뀌지 않는다.
+    list.push(newInspection(1));
+    store.set(KEY, list);
+  }
   return list;
 }
 function save() {
@@ -147,6 +152,10 @@ function drawTree() {
         h("div", { class: "fs-item-t" }, icon("gavel"), h("b", null, "검사건 종합")),
         h("div", { class: "fs-item-s note" }, `관련자 ${insp.people.length}명 · 제재건 ${insp.cases.length}건`)),
       h("div", { class: "fs-sub" }, "제재건"),
+      // 처음 열었을 때 어디부터 시작하는지 알 수 있게 안내한다.
+      insp.cases.length === 1 && !insp.cases[0].facts && !insp.people.length
+        ? h("button", { type: "button", class: "btn sm", style: { width: "100%", margin: "4px 0 8px" }, onclick: () => select(insp.cases[0].id) }, icon("pencil"), "여기를 눌러 입력 시작")
+        : h("p", { class: "note", style: { margin: "2px 0 6px" } }, "제재건을 눌러 입력합니다."),
       insp.cases.map(caseRow),
       h("button", { type: "button", class: "btn ghost sm fs-add", onclick: addCase }, icon("plus"), "제재건 추가")),
     h("div", { class: "fs-total" },
@@ -219,7 +228,7 @@ function summaryView(insp) {
       field("권역", selectIn(SECTORS.map((x) => [x, x]), insp.sector, (v) => (insp.sector = v, save()))),
       field("검사 기준일", h("input", { type: "date", value: insp.date || "", onchange: (e) => (insp.date = e.target.value, save()) }))),
     h("div", { class: "fs-row2" },
-      field("자기자본(최직근 분기말)", amountIn(insp.equity, (v) => (insp.equity = v, refresh())), "기관경고 금융사고 손실 기준(규정 제17조 제7호 다목)에 씁니다."),
+      field("자기자본(최근 분기말)", amountIn(insp.equity, (v) => (insp.equity = v, refresh())), "기관경고 금융사고 손실 기준(규정 제17조 제7호 다목)에 씁니다."),
       field("자본금·자본총액 중 큰 금액", amountIn(insp.capital, (v) => (insp.capital = v, refresh())), "과징금·과태료의 자본 10% 상한(별표2·별표3)에 씁니다.")));
   const th = accidentThreshold(Number(insp.equity));
   if (th) add(info, h("p", { class: "note" }, `금융사고 손실 기준: 자기자본 2%(최소 10억) ${korUnit(th.a)} 또는 ${korUnit(th.b)} 중 하나를 넘으면 기관경고 사유입니다.`));
