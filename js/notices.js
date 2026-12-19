@@ -1,8 +1,8 @@
-// 공지 회전 배너(맨 위). 관리자가 서버(/admin/notices)에서 쓴 공지를 5초마다 돌려 보여 주고, 누르면 본문을 펼친다.
+// 공지 회전 배너(맨 위). 관리자가 서버(/admin/notices)에서 쓴 공지를 9초마다 돌려 보여 주고, 누르면 본문을 펼친다.
 // '숨김'은 지금 보이는 공지를 하루 동안 숨긴다(새 공지는 다시 뜬다). 서버가 안 되면 아무것도 그리지 않는다.
 import { api, canPoll, h, onResume, store } from "./core.js";
 
-const ROTATE_MS = 5000;
+const ROTATE_MS = 9000;
 const REFRESH_MS = 10 * 60 * 1000;
 const pad = (n) => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };

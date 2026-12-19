@@ -45,8 +45,7 @@ export async function render(root, params, ctx) {
     const q = (queries.get(source.id) || "").trim();
     const shown = q ? items.filter((x) => matches(x, q)) : items;
     label.replaceChildren(
-      h("span", null, q ? `‘${q}’ 검색 결과 ${shown.length}건` : `최근 ${items.length || 20}건`),
-      h("div", { class: "acts" }, iconButton("refresh-cw", "새로고침", refresh)));
+      h("span", null, q ? `‘${q}’ 검색 결과 ${shown.length}건` : `최근 ${items.length || 20}건`));
     list.replaceChildren(...shown.map((x) => row(x, q)));
     if (busy && !items.length) list.append(loading());
     else if (busy) list.append(h("div", { class: "note", style: { padding: "8px 4px" } }, "내용을 읽는 중… (다 읽으면 내용까지 검색됩니다)"));

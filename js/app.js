@@ -90,12 +90,20 @@ const loaders = {
   info: () => import("./screens/info.js"),
 };
 
+// 구 주소·다른 이름으로 들어온 주소를 실제 화면으로 보낸다(주소창도 실제 주소로 바꾼다).
+const ALIASES = {
+  sanctions: "sanction", "penalty-sim": "finsim", "disclosure-sanctions": "disclosure", accounting: "accsearch",
+  "accounting-sim": "sim", interpretations: "regulatory", reports: "research",
+};
+
 /** 현재 주소(#/press?agency=FSS)를 { id, params }로 읽는다. */
 export function currentRoute() {
   const raw = location.hash.replace(/^#\/?/, "");
   const [path, qs] = raw.split("?");
   const params = Object.fromEntries(new URLSearchParams(qs || ""));
   if (path === "risk") return { id: "fisis", params: { tool: "risk", ...params } }; // 옛 주소 호환
+  if (ALIASES[path]) return { id: ALIASES[path], params, alias: true };
+  if (path && !ROUTES[path]) return { id: "briefing", params: {}, notFound: path };
   const id = ROUTES[path] ? path : "briefing";
   return { id, params };
 }
@@ -390,10 +398,10 @@ function paintFresh() {
   wrap.classList.toggle("stale", !!stale || offline);
   const when = freshness.at ? stamp(freshness.at) : "-";
   el.replaceChildren(
-    h("span", { class: "fresh-k" }, "마지막 업데이트: "), h("b", null, h("span", { class: "fresh-full" }, when), h("span", { class: "fresh-short" }, when.slice(5))),
+    h("span", { class: "fresh-k" }, "마지막 통신 확인: "), h("b", null, h("span", { class: "fresh-full" }, when), h("span", { class: "fresh-short" }, when.slice(5))),
     ...(stale || offline ? [h("span", { class: "fresh-tag" }, offline ? "오프라인 · 저장본" : "저장본")] : []));
   const btn = document.getElementById("fresh-btn");
-  if (btn) btn.title = `새로고침 · 마지막 업데이트 ${when}${offline ? " (오프라인 · 저장본)" : stale ? " (저장본)" : ""}`;
+  if (btn) btn.title = `새로고침 · 마지막 통신 확인 ${when}(자료 기준 시각은 각 화면 본문 참고)${offline ? " (오프라인 · 저장본)" : stale ? " (저장본)" : ""}`;
   el.title = stale || offline ? "연결이 불안정해 마지막으로 저장해 둔 자료를 보여 주고 있습니다." : "자료를 마지막으로 정상 수신한 시각";
 }
 function setupFresh() {
@@ -414,7 +422,13 @@ function setupFresh() {
 }
 async function render() {
   const seq = ++renderSeq;
-  const { id, params } = currentRoute();
+  const { id, params, alias, notFound } = currentRoute();
+  if (alias || notFound != null) {
+    // 별칭 주소는 실제 주소로, 없는 주소는 안내 후 홈(브리핑)으로 바꿔 놓는다.
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== "")).toString();
+    history.replaceState(null, "", `#/${id}${qs ? "?" + qs : ""}`);
+    if (notFound != null) toast("페이지를 찾을 수 없습니다. 홈으로 이동했어요.");
+  }
   markCurrent();
   closeMega();
   closeFavPop();

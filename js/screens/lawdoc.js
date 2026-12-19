@@ -17,8 +17,16 @@ export function amendedOn(text, ymd) {
   return false;
 }
 
+/** 조문 글 속 그림 표시(<img id="...">)와 알 수 없는 태그는 글자 그대로 보이지 않게 정리한다(<P>·<개정 …> 표시는 남긴다). */
+export function cleanBody(t) {
+  return String(t || "")
+    .replace(/<img\b[^>]*>/gi, "[그림·서식은 원문에서 확인]")
+    .replace(/<\/?(?:br|span|div|table|tr|td|th|font|b|i|u|a)\b[^>]*>/gi, " ");
+}
+
 /** <P>바뀐 글자</P> 표시를 강조 조각으로 나눈다. */
 function marked(text) {
+  text = cleanBody(text);
   const out = [];
   let last = 0;
   for (const m of text.matchAll(/<P>([\s\S]*?)<\/P>/g)) {
@@ -85,17 +93,21 @@ export async function render(root, params, ctx) {
     let only = false;
     const chip = h("button", { type: "button", class: "pill", disabled: !nAmended }, `이번 개정 조문만 (${nAmended}개 조)`);
     const list = h("div", { class: "stack" });
-    const draw = () => {
+    let limit = 40; // 수백 개 조문을 한꺼번에 그리지 않고 40개씩 보여 준다
+    const draw = (keep = false) => {
+      if (!keep) limit = 40;
       const q = filter.value.trim();
       const shown = rows.filter((r) => (!only || r.amended) && (!q || (r.a.title + r.a.content + (r.a.body || "")).includes(q)));
-      list.replaceChildren(...shown.slice(0, 500).map(({ a, amended }) => h("section", { class: "card lw-doc-a" + (amended ? " lw-amended" : "") },
-        h("div", { class: "lw-head-row" }, h("h3", { class: "lw-title" }, a.fullTitle), amended ? h("span", { class: "tag orange" }, "이번 개정") : null),
-        h("div", { class: "lw-text" }, a.body))));
+      list.replaceChildren(...shown.slice(0, limit).map(({ a, amended }, i) => h("details", { class: "card lw-doc-a" + (amended ? " lw-amended" : ""), open: amended || shown.length <= 12 || i < 3 },
+        h("summary", { class: "lw-head-row" }, h("h3", { class: "lw-title", style: { display: "inline" } }, a.fullTitle), amended ? h("span", { class: "tag orange", style: { marginLeft: "8px" } }, "이번 개정") : null),
+        h("div", { class: "lw-text" }, cleanBody(a.body)))));
       if (!shown.length) list.append(message("맞는 조문이 없습니다."));
+      else if (shown.length > limit) list.append(h("button", { class: "btn ghost", type: "button", onclick: () => ((limit += 40), draw(true)) }, `조문 더 보기 (${limit}/${shown.length})`));
     };
-    filter.addEventListener("input", draw);
+    filter.addEventListener("input", () => draw());
     chip.onclick = () => (only = !only, chip.classList.toggle("on", only), draw());
-    box.replaceChildren(intro, h("div", { class: "search" }, icon("search"), filter), h("div", { class: "lw-search-opts" }, chip, h("span", { class: "note" }, `전체 조문 ${rows.length}개`)), list);
+    const orig = "https://www.law.go.kr/" + (adm ? "행정규칙/" : "법령/") + encodeURIComponent(name);
+    box.replaceChildren(intro, h("a", { class: "btn ghost sm", href: orig, target: "_blank", rel: "noopener", style: { margin: "0 0 8px" } }, icon("external-link"), "국가법령정보센터에서 원문 보기"), h("div", { class: "search" }, icon("search"), filter), h("div", { class: "lw-search-opts" }, chip, h("span", { class: "note" }, `전체 조문 ${rows.length}개`)), list);
     draw();
   } catch (e) {
     box.replaceChildren(message(errorText(e), { error: true }));

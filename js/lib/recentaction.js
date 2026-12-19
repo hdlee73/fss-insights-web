@@ -24,7 +24,7 @@ export async function loadRecentActions(days = DAYS) {
   ]);
   const items = [];
   for (const c of san?.cases || []) {
-    if (c.date >= from) items.push({ kind: "검사", company: c.company, date: c.date, summary: [c.sector, actionLine(c.inst || c.exec || c.staff)].filter(Boolean).join(" · "), href: "#/sanction" });
+    if (c.date >= from) items.push({ kind: "검사", company: c.company, date: c.date, summary: [c.sector, actionLine(c.inst || c.exec || c.staff)].filter(Boolean).join(" · "), href: "#/sanction?field=company&q=" + encodeURIComponent(c.company) });
   }
   const seen = new Set();
   for (const c of dis?.items || []) {

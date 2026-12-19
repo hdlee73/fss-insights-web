@@ -33,14 +33,15 @@ function parse(o) {
   const cases = [];
   for (const c of o.cases || []) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(c.date || "")) continue;
-    const s = (v) => (v && v !== "null" ? String(v) : "");
+    // 금감원 원문에 있는 오타('금융소비자호보법')는 화면에서 바로잡아 보여 준다.
+    const s = (v) => (v && v !== "null" ? String(v).replace(/금융소비자호보법/g, "금융소비자보호법") : "");
     cases.push({
       id: String(c.id), company: s(c.co), date: c.date, year: +c.date.slice(0, 4), ym: c.date.slice(0, 7).replace("-", ""),
       dept: s(c.dept), sector: s(c.sector) || "기타", viewUrl: s(c.view), fileUrl: s(c.file) || null,
       inst: s(c.inst), exec: s(c.exec), staff: s(c.staff),
       instKinds: c.instK || [], execKinds: c.execK || [], staffKinds: c.staffK || [],
       fine: +c.fine || 0, penalty: +c.penalty || 0,
-      items: (c.items || []).map((it) => ({ title: s(it.t), category: s(it.cat) || null, laws: it.laws || [] })),
+      items: (c.items || []).map((it) => ({ title: s(it.t), category: s(it.cat) || null, laws: (it.laws || []).map((l) => String(l).replace(/금융소비자호보법/g, "금융소비자보호법")) })),
       parsed: !!c.ok, why: s(c.why) || null, ocr: !!c.ocr, amountUnknown: c.amt === "?",
     });
   }
@@ -94,7 +95,7 @@ export function actions(raw) {
   const out = [];
   for (const p of joined) {
     const note = p.startsWith("*") && p.replace(/^[* ]+/, "").length > 0;
-    const t = p.replace(/^[\s·ㆍ•∙*\-]+/, "").replace(/^\(\d+\s*명\)\s*/, "").trim();
+    const t = p.replace(/^[\s·ㆍ•∙*\-,]+/, "").replace(/^\(\d+\s*명\)\s*/, "").replace(/[\s,]+$/, "").trim(); // '/ ,' 구분자 찌꺼기 제거
     if (!t || /^\(\d+\s*명\)$/.test(t)) continue;
     const v = note ? "※ " + t : t;
     if (!out.includes(v)) out.push(v);
@@ -176,6 +177,24 @@ export const casesFromRows = (rows) => {
   return rows.map((r) => r.c).filter((c) => !seen.has(c.id) && seen.add(c.id));
 };
 
+// 특정 회사가 아닌 일반 명칭(예: '보험대리점'): '제재 공시가 많은 회사' 순위에서 뺀다.
+const GENERIC_COMPANY = /^(?:법인|개인)?(?:보험대리점|보험중개사|보험설계사|대리점|중개사|금융회사|금융기관|투자자문업자|투자일임업자|자문업자|상호저축은행|저축은행|증권회사|보험회사|자산운용사|[○◇◆□■△▲●]+)$/;
+/** 법인격 표기(주식회사·㈜·(주))·띄어쓰기를 걷어 같은 회사로 센다. */
+const companyKey = (n) => String(n || "").replace(/주식회사|유한회사|\(주\)|㈜|\(유\)|\s/g, "");
+/** 회사별 공시 건수 상위: 법인격 표기가 달라도 한 회사로 합치고(가장 많이 쓰인 표기로 보여 줌), 일반 명칭·가려진 이름은 뺀다. */
+function topCompanyCounts(cases, n = 10) {
+  const m = new Map();
+  for (const c of cases) {
+    const k = companyKey(c.company);
+    if (!k || GENERIC_COMPANY.test(k)) continue;
+    const e = m.get(k) || { n: 0, names: new Map() };
+    e.n++;
+    e.names.set(c.company, (e.names.get(c.company) || 0) + 1);
+    m.set(k, e);
+  }
+  return [...m.values()].map((e) => [[...e.names].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0].replace(/^주식회사\s*/, ""), e.n]).sort((a, b) => b[1] - a[1]).slice(0, n);
+}
+
 function count(xs) {
   const m = new Map();
   for (const x of xs) m.set(x, (m.get(x) || 0) + 1);
@@ -196,7 +215,7 @@ export function summarize(rows, data, f) {
     staffKinds: count(cases.flatMap((c) => c.staffKinds)),
     topLaws: count(laws).slice(0, 20),
     topLawNames: count(laws.map((l) => (l.lastIndexOf(" 제") > 0 ? l.slice(0, l.lastIndexOf(" 제")) : l))).slice(0, 10),
-    topCompanies: count(cases.map((c) => c.company)).slice(0, 10),
+    topCompanies: topCompanyCounts(cases),
     topMoney: cases.filter((c) => c.fine + c.penalty > 0).sort((a, b) => b.fine + b.penalty - (a.fine + a.penalty)).slice(0, 10),
     unparsedCount: cases.filter((c) => !c.items.length).length,
     noActionCount: cases.filter((c) => !c.inst && !c.exec && !c.staff).length,

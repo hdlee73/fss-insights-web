@@ -3,11 +3,11 @@
 import { setHeader } from "../app.js";
 import { heatmapPanel } from "../lib/heatmap.js";
 import { etfHeatmapPanel } from "../lib/heatmap-etf.js";
-import { canPoll, dialog, errorText, forget, onResume, h, icon, iconButton, store, toast } from "../core.js";
+import { canPoll, dialog, errorText, forget, onResume, h, icon, iconButton, skeleton, store, toast } from "../core.js";
 import {
   INDEX_CHOICES, KOREA_INDEXES, DEFAULT_WATCH, MACRO_CATALOG, STAT_CATALOG, changeOf, deltaText, history, indexSelection, intraday, investors,
-  loadKofia, loadStats, macroBriefingSelection, macroSelection, saveMacroBriefing, saveMacroSelection, periodLabel, POLL_CHOICES, pollSec, savePollSec, priceText, quote, quoteTimeText, saveIndexSelection, saveStatSelection, search, sparkline, yearChart, statDelta, statSelection, statText, tint,
-  UP, DOWN, staleLimit,
+  loadKofia, kofiaUpdate, loadStats, macroBriefingSelection, macroSelection, saveMacroBriefing, saveMacroSelection, periodLabel, POLL_CHOICES, pollSec, savePollSec, priceText, quote, quoteTimeText, saveIndexSelection, saveStatSelection, search, sparkline, yearChart, statDelta, statSelection, statText, tint,
+  UP, DOWN, staleLimit, approxMoney,
 } from "../lib/market.js";
 
 /** 1년 전(첫 종가) 대비 현재가 방향 색. 현재가가 없으면 마지막 종가로 비교한다. */
@@ -311,13 +311,17 @@ export async function drawStats(box, ids, { compact = false, catalog = STAT_CATA
     absent.length && visible.length ? h("p", { class: "note", style: { color: "var(--danger)", marginTop: "6px" } }, "받지 못한 통계: " + absent.map((d) => d.name + (r.reasons[d.id] ? ` [${r.reasons[d.id]}]` : "")).join("; ")) : null].filter(Boolean));
 }
 
-async function drawKofia(box) {
-  box.replaceChildren(h("div", { class: "note card" }, "자본시장 통계를 불러오는 중입니다…"));
-  let all;
+async function drawKofia(box, preset = null) {
+  if (!preset) box.replaceChildren(h("div", { class: "card" }, skeleton(4), h("p", { class: "note" }, "자본시장 통계를 불러오는 중입니다. 금융투자협회 응답이 느리면 최대 10초가량 걸릴 수 있어요.")));
+  let all = preset;
   try {
-    all = await loadKofia();
+    if (!all) {
+      all = await loadKofia();
+      // 서버 자료를 먼저 그리고, 직접 수집이 뒤에서 성공하면 최신 값으로 한 번 더 그린다.
+      kofiaUpdate()?.then((fresh) => fresh && box.isConnected && drawKofia(box, fresh));
+    }
   } catch (e) {
-    const why = e && e.status === 522 ? "금융투자협회(FreeSIS) 서버가 응답하지 않습니다." : "";
+    const why = e && (e.status === 522 || e.status === 504) ? "금융투자협회(FreeSIS) 서버가 응답하지 않습니다." : "";
     return box.replaceChildren(h("div", { class: "note card" }, "자본시장 통계를 불러오지 못했습니다. " + why + " 잠시 뒤 다시 시도해 주세요. ",
       soft("다시 시도", () => drawKofia(box))));
   }
@@ -329,11 +333,11 @@ async function drawKofia(box) {
   box.replaceChildren(...[...groups.map((g) => h("div", { class: "stats kofia" }, h("div", { class: "g" }, g.title),
     g.sections.map((s) => [
       h("div", { class: "sh" }, h("span", null, s.title + (s.asOf ? ` (${s.asOf})` : "")), h("span", { class: "note" }, s.unit)),
-      s.items.map((i) => h("div", { class: "row" }, h("span", null, i.name), h("div", null, h("b", null, i.value),
+      s.items.map((i) => h("div", { class: "row" }, h("span", null, i.name), h("div", null, h("b", null, i.value), approxMoney(String(i.value).replace(/,/g, ""), s.unit) ? h("div", { class: "note" }, approxMoney(String(i.value).replace(/,/g, ""), s.unit)) : null,
         h("div", { class: "dl", style: { color: tint(i.change) } }, i.change != null ? (i.change > 0 ? "▲" : i.change < 0 ? "▼" : "") + Math.abs(i.change).toLocaleString("ko-KR", { maximumFractionDigits: 0 }) : i.changeText)))),
     ]))), sharedAt ? h("p", { class: "note", style: stale ? { color: "var(--danger)" } : null },
-      "금융투자협회가 서버 접속을 막아, 앱 사용자 기기에서 받은 자료를 보여 줍니다. 수집 시각 " + sharedAt.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) +
-      (stale ? " (오래됨: 앱의 금융시장 화면을 열면 갱신됩니다)" : "")) : null].filter(Boolean));
+      "금융투자협회 종합통계 기준 · 자료 시각 " + sharedAt.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) +
+      (stale ? " · 최신 값이 아닐 수 있어요. 새로고침을 눌러 다시 확인해 보세요." : "")) : null].filter(Boolean));
 }
 
 /** 두 칸(시장동향 / 브리핑) 체크 목록. rows: [{key, label, group}] */

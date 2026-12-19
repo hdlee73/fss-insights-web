@@ -24,7 +24,7 @@ function toggleSaved(item) {
 
 /** 목록 한 줄(브리핑·알림에서도 쓴다). */
 export function releaseRow(item, { showAgency = false, isNew = false } = {}) {
-  const meta = [showAgency ? item.label : null, item.author, item.date ? dotDate(item.date) : null].filter(Boolean).join(" · ");
+  const meta = [showAgency ? item.label : null, item.author, item.date ? (item.monthOnly ? dotDate(item.date).slice(0, 7) : dotDate(item.date)) : null].filter(Boolean).join(" · ");
   const saveButton = () => {
     const saved = isSaved(item.link);
     const b = iconButton(saved ? "bookmark-check" : "bookmark", saved ? "저장함에서 빼기" : "저장함에 담기", () => {
@@ -124,16 +124,18 @@ export async function render(root, params, ctx) {
           removeCustom(inst.url);
           ctx.go({}, { replace: true });
         }
-      }) : null,
-      iconButton("refresh-cw", "새로고침", () => {
-        forget("rel:" + key);
-        showLatest();
-      })));
+      }) : null)); // 새로고침은 헤더 우측 공통 버튼
     const list = h("div", { class: "card list" }, skeleton(6));
-    body.replaceChildren(label, list);
-    const draw = (items) => {
+    // 과거 검색이 없는 곳(리포트 등)은 지금 보이는 목록 안에서 제목을 거르는 검색창을 둔다.
+    let shownItems = [];
+    const filterInput = searchable ? null : h("input", { type: "search", placeholder: "이 목록에서 제목 찾기", "aria-label": "목록에서 제목 찾기", oninput: () => draw(shownItems, true) });
+    body.replaceChildren(label, filterInput ? h("div", { class: "search" }, icon("search"), filterInput) : null, list);
+    const draw = (items, refilter = false) => {
       if (!ctx.alive()) return;
-      list.replaceChildren(...items.map((x) => releaseRow(x, { isNew: seen.size > 0 && !seen.has(x.link) })));
+      if (!refilter) shownItems = items;
+      const t = (filterInput?.value || "").trim().toLowerCase();
+      const rows = t ? items.filter((x) => String(x.title || "").toLowerCase().includes(t)) : items;
+      list.replaceChildren(...(rows.length ? rows.map((x) => releaseRow(x, { isNew: seen.size > 0 && !seen.has(x.link) })) : [message("목록에서 일치하는 제목이 없습니다.")]));
     };
     cachedOffline("rel:" + key, 10 * 60 * 1000, () => (agency ? latest(agency, 20, draw) : latestCustom(inst, 20)))
       .then((items) => {
@@ -149,7 +151,7 @@ export async function render(root, params, ctx) {
   // 검색 결과 그리기. busy면 아래에 읽는 중 표시. 화면을 다시 열면 기억한 결과를 그대로 보여 준다.
   function drawSearch(st, busy = false, err = null) {
     const query = st.query;
-    const label = h("div", { class: "section-label" }, h("span", null, `‘${query}’ 검색 결과 ${st.items.length}건`), h("div", { class: "acts" }, h("button", { class: "btn ghost sm", type: "button", onclick: () => (searches.delete(key), root.querySelector(".search input").value = "", showLatest()) }, "지우기")));
+    const label = h("div", { class: "section-label" }, h("span", null, busy && !st.items.length ? `‘${query}’ 검색 중…` : `‘${query}’ 검색 결과 ${st.items.length}건`), h("div", { class: "acts" }, h("button", { class: "btn ghost sm", type: "button", onclick: () => (searches.delete(key), root.querySelector(".search input").value = "", showLatest()) }, "지우기")));
     const list = h("div", { class: "card list" });
     const tail = h("div", { class: "row-gap", style: { margin: "10px 0" } });
     body.replaceChildren(label, list, tail);

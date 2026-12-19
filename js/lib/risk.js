@@ -61,6 +61,8 @@ export function sectorStat(rows, key, month) {
   const v = rows.map((r) => valueAt(r, key, month)).filter(num);
   return v.length ? { n: v.length, mean: mean(v), median: median(v) } : null;
 }
+/** 받침이 있으면 '이', 없으면 '가'(괄호 안 글자는 무시). */
+const josa = (w) => { const c = String(w).replace(/\([^)]*\)\s*$/, "").trim().slice(-1); const code = c.charCodeAt(0); return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0 ? "이" : "가"; };
 /** 순위(1=가장 좋음). higher=true면 값이 클수록 좋음. */
 export function rankOf(rows, row, key, month, higher) {
   const mine = valueAt(row, key, month);
@@ -120,8 +122,8 @@ export function signals({ row, rows, sector, month, cases, nowYear }) {
     const rel = v < st.median ? "낮습니다" : "높습니다";
     mk(worse ? "warn" : "ok", `${ax.label} ${v.toFixed(2)}%로 업권 중앙값(${st.median.toFixed(2)}%)보다 ${rel}${worse ? "" : " (양호)"}.`);
     const dir = (a, b) => (ax.higher ? a < b : a > b);
-    if (prev != null && Math.abs(v - prev) >= Math.max(0.3, Math.abs(st.median) * 0.05) && dir(v, prev)) mk("warn", `${ax.label}가 직전 분기보다 ${Math.abs(v - prev).toFixed(2)}%p ${ax.higher ? "하락" : "상승"}했습니다.`);
-    if (yago != null && Math.abs(v - yago) >= Math.max(0.5, Math.abs(st.median) * 0.1) && dir(v, yago)) mk("warn", `${ax.label}가 1년 전보다 ${Math.abs(v - yago).toFixed(2)}%p ${ax.higher ? "하락" : "상승"}했습니다.`);
+    if (prev != null && Math.abs(v - prev) >= Math.max(0.3, Math.abs(st.median) * 0.05) && dir(v, prev)) mk("warn", `${ax.label}${josa(ax.label)} 직전 분기보다 ${Math.abs(v - prev).toFixed(2)}%p ${ax.higher ? "하락" : "상승"}했습니다.`);
+    if (yago != null && Math.abs(v - yago) >= Math.max(0.5, Math.abs(st.median) * 0.1) && dir(v, yago)) mk("warn", `${ax.label}${josa(ax.label)} 1년 전보다 ${Math.abs(v - yago).toFixed(2)}%p ${ax.higher ? "하락" : "상승"}했습니다.`);
   }
   const recent = cases.filter((c) => caseYear(c) >= nowYear - 2);
   const high = recent.filter((c) => severityOf(c) === 3);

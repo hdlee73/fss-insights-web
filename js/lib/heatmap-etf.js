@@ -57,7 +57,10 @@ function tileEl(c, selected, onPick) {
   });
   if (show) {
     if (badge) t.append(h("span", { class: "hm-bd", style: { background: color, fontSize: Math.max(7.5, Math.min(11, f * 0.55)) + "px" } }, brand));
-    const nm = h("b", { class: "hm-nm", style: { fontSize: f + "px" } }, !badge && brand ? [h("span", { class: "hm-dot", style: { background: color } }), short] : short);
+    // 칸 높이에 들어가는 줄 수까지만 보여 작은 칸에서 글자가 겹치거나 넘치지 않게 한다(배지·등락률 자리 제외).
+    const room = c.h - 4 - (badge ? f * 0.55 * 1.6 : 0) - (c.h > f * 3.4 && c.w > 46 ? f * 1.1 : 0);
+    const lines = Math.max(1, Math.min(3, Math.floor(room / (f * 1.2))));
+    const nm = h("b", { class: "hm-nm", style: { fontSize: f + "px", webkitLineClamp: String(lines) } }, !badge && brand ? [h("span", { class: "hm-dot", style: { background: color } }), short] : short);
     t.append(nm);
     if (c.h > f * 3.4 && c.w > 46) t.append(h("i", { style: { fontSize: Math.max(f * 0.82, 9) + "px" } }, pctText(pct)));
   }

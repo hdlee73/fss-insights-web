@@ -7,14 +7,14 @@ const folders = new Map(); // 폴더ID → { name, parent } (경로 표시용)
 let rootId = null;
 
 export async function render(root, params, ctx) {
-  setHeader("참고 자료실", "법령·감독 자료 모음", [iconButton("refresh-cw", "새로고침", () => ctx.go(params, { replace: true }))]);
+  setHeader("기타 참고자료", "법령·감독 자료 모음"); // 새로고침은 헤더 우측 공통 버튼
   const q = (params.q || "").trim();
   const box = searchBox({ placeholder: "제목·설명·본문·#태그 검색", value: q, onSearch: (v) => ctx.go(v ? { q: v } : {}) });
   box.input.addEventListener("input", () => !box.input.value && q && ctx.go({}, { replace: true }));
   const contact = h("a", { class: "note lib-contact", href: "mailto:hdlee73@gmail.com" }, "자료 게시 문의 : hdlee73@gmail.com");
   const crumbs = h("div", { class: "lib-crumbs" });
   const tagRow = h("div", { class: "lw-chips lib-tags" });
-  const list = h("div", { class: "card list" }, loading());
+  const list = h("div", { class: "card list" }, loading("자료실을 불러오는 중… (구글 드라이브를 거쳐 몇 초 걸릴 수 있어요)"));
   root.append(box, contact, crumbs, tagRow, list);
 
   let data;

@@ -62,6 +62,8 @@ function caseCard(c, matched = new Set(), link = true) {
 
 export async function render(root, params, ctx) {
   const stats = params.view === "stats";
+  // 브리핑 등에서 ?q=회사명&field=company 로 들어오면 그 회사의 제재공시로 바로 걸러 보여 준다.
+  if (params.q) filter = { ...filter, q: params.q, field: FIELDS.some(([k]) => k === params.field) ? params.field : "company", from: null, to: null, sector: null };
   const dlBtn = iconButton("download", "엑셀로 저장", () => exportNow());
   const rfBtn = iconButton("refresh-cw", "새로고침", async () => {
     rfBtn.disabled = true;
@@ -215,7 +217,7 @@ export async function render(root, params, ctx) {
           statCard("자주 지적된 법률", "누르면 해당 내역", bars(s.topLawNames, (l) => toList({ q: l, field: "law" }))),
           statCard("자주 지적된 조항", "누르면 내역, 아이콘은 법령검색", bars(s.topLaws.slice(0, 15), (l) => toList({ q: l, field: "law" }),
             (l) => iconButton("network", `${l} 법령검색`, (e) => (e.stopPropagation(), go("law", { q: l }))))),
-          statCard("제재 공시가 많은 회사", "누르면 해당 내역", bars(s.topCompanies, (c) => toList({ q: c, field: "company" }))),
+          statCard("제재 공시가 많은 회사", "누르면 해당 내역 · 법인격 표기는 합산, ‘보험대리점’ 같은 일반 명칭은 제외", bars(s.topCompanies, (c) => toList({ q: c, field: "company" }))),
           statCard("금전제재 상위 10건", null, s.topMoney.length ? h("div", { class: "list" }, s.topMoney.map((c, i) => h("div", { class: "item co-row", onclick: () => toList({ q: c.company, field: "company", from: c.year * 100 + 1, to: c.year * 100 + 12 }) },
             h("span", { class: "note", style: { width: "18px" } }, i + 1),
             h("div", { class: "body" }, h("div", { class: "t" }, c.company), h("div", { class: "m" }, `${c.sector} · ${dot(c.date)}`)),
